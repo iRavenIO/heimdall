@@ -1,0 +1,48 @@
+# internal/members
+
+The service `members`: the roles of the panel's members, the transfer of the owner, invitations, and the outside sign-in providers. Also users, groups, and a user's sessions and keys.
+
+| File | What it does |
+|---|---|
+| `routes.go` | `Handlers` and the routes under `/heimdall/v1/members` and `/heimdall/v1/invites` |
+| `members.go` | list, set and remove a role, transfer the owner, the card of a member |
+| `invites.go` | list, make and delete invitations |
+| `users.go`, `groups.go` | users, their sessions and keys, groups, the keys a member made |
+| `clients.go` | clients: their addresses, origins and secrets |
+| `providers.go` | list, add, change, test and delete outside providers |
+| `named.go` | make the outside providers that the deployment names in a file |
+
+## Use
+
+`app` builds `Handlers` and calls `Register`. `TestInvite_TokenMailedOnceAndOnlyItsHashKept` shows an invitation.
+
+## Depends on
+
+`store`, `sess`, `mailreq`, `domain`, `account`, `keys`, `publish`, `txn`. `app` imports it.
+
+## Rules
+
+- The role of the one who acts is checked in the statement that writes, not taken from the token.
+- The owner's role moves only by a transfer. No invitation and no `PUT` gives it.
+- A lowered or removed role ends the user's sessions before the write and again after it.
+- A change of a role or a transfer that has begun is finished when the caller leaves.
+- A transfer needs a sign-in newer than `freshSignin` (10 minutes).
+- The token of an invitation leaves only in the mail. If the mail cannot be asked for, the invitation is deleted.
+- Without `odin.resource.mail.host` no invitation is made.
+- A provider's secret is sealed and never answered. Its kind and issuer never change.
+- A provider that is somebody's last way to sign in is neither disabled nor deleted.
+- The routes of users and groups take a key with the permission. Only the owner changes the owner. Nobody suspends or deletes themself.
+- A suspended user has no mail record and no key record.
+- Keys named in `revoke_keys` are revoked in the transaction of the change of role or removal.
+- A client marked `own_app` is changed by the owner only, in the handler and in the statement. Its sessions end after the mark is off. If they cannot be ended, the client is put back as it was.
+- A first-party or tool client is never changed. A client's secret is answered once. A disabled or deleted client loses its sessions, consents and origins.
+- A key may invite without a role. A role needs a person who holds `heimdall.members.write`.
+
+## Test
+
+```sh
+go test -count=1 ./internal/members
+go test -count=1 -tags=integration -run 'Role|Transfer|Invite|Member|Owner|User|Group|Suspend|Attrs|Patch|MadeKeys' ./internal/app
+```
+
+The second needs a running stack.

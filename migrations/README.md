@@ -1,0 +1,39 @@
+# migrations
+
+The tables of Heimdall. The `.sql` files are built into the program by `settings.go`.
+
+| File | What it does |
+|---|---|
+| `0001_init.sql` | users, passwords, providers, identities, passkeys, time-based codes, groups, members, invitations, clients, consents, keys, signing keys; and the three first-party clients |
+| `0002_clients.sql` | the allowed origins of a client, and switching a client off |
+| `0003_client_scopes.sql` | the scopes a client may have |
+| `0004_own_app.sql` | the mark of an application of the installation's own |
+| `0005_manager.sql` | the role `manager` |
+
+## Use
+
+```sh
+go run ./cmd/heimdall migrate
+```
+
+It needs the boot settings (see [`cmd/heimdall`](../cmd/heimdall/README.md)). The integration tests run this command.
+
+## Depends on
+
+`odin/pkg/migrate` applies the files. [`internal/store`](../internal/store/README.md) reads and writes the tables.
+
+## Rules
+
+- A released file is not edited. A change is a new, higher-numbered file. `scripts/check-release.sh` checks this.
+- The text `{tenant}` is replaced with the installation's tenant before a file runs.
+- Every table is `STRICT`, begins with `heimdall_` and has `tenant_id`.
+- The index `heimdall_member_one_owner` allows one owner only.
+- The ids of the first-party clients are written in the code too (`cli_yggdrasil`, `cli_draupnir`).
+
+## Test
+
+```sh
+go test -count=1 -tags=integration -run 'Migrate|OneOwner' ./internal/app
+```
+
+It needs a running stack.

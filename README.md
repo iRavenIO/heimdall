@@ -1,0 +1,79 @@
+# Heimdall
+
+Sign-in for an Odin installation: accounts, OpenID Connect, members and their roles, and keys for programs.
+
+Heimdall is the part of Odin that knows who somebody is. Odin is a self-hosted platform for one tenant that gives an application sign-in, a model gateway, traces, and each user's own encrypted data. This repository is for the people who run an installation and for the people who work on Heimdall. What Odin does and how to run it is on [odin.iraven.io](https://odin.iraven.io).
+
+## What it does
+
+- Sign-in with a password, a mailed code, a passkey or an outside provider (Google, GitHub, Apple, Microsoft, or any OpenID Connect provider), and a time-based code as the second factor.
+- OpenID Connect for your own applications, with a page of consent for scopes.
+- Sign-in with an application's own screens, for a client that the installation allows it.
+- Members of the installation with roles, invitations, users, groups and attributes.
+- Keys for programs: of the installation, and of a user.
+
+There are no routes for devices. No real outside provider was called by a test: the tests use a provider of their own ([`internal/sso`](internal/sso/README.md) says what was read and what was not proven).
+
+## What you need
+
+- Go 1.27.
+- `staticcheck`, for `make check`.
+- To run the program: rqlite, Valkey, NATS with JetStream, a key service with the transit engine (OpenBao or Vault), and the program `odin` for settings and mail. The development stack in [`dev/` of `odin`](https://github.com/iRavenIO/odin/tree/main/dev) has the stores.
+
+## Build and run
+
+```sh
+make build
+./bin/heimdall version
+```
+
+To run it against the development stack, clone [`odin`](https://github.com/iRavenIO/odin) beside this repository and start the stack with `../odin/dev/up.sh` (it uses Docker Compose). Then:
+
+```sh
+set -a; . ../odin/dev/stack.env; set +a
+bin/heimdall migrate
+bin/heimdall auth
+```
+
+The program has three services, `auth`, `members` and `keys`; each is started on its own. [`cmd/heimdall`](cmd/heimdall/README.md) lists the settings they read.
+
+The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes no file.
+
+## Test
+
+```sh
+make check
+make test
+make itest
+```
+
+`make check` formats, vets and runs `staticcheck`. `make test` needs nothing else. `make itest` needs the development stack, with no tables of Heimdall in it: the tests make them and remove them.
+
+## Directories
+
+| Path | What it is |
+|---|---|
+| [`cmd/`](cmd/README.md) | The program `heimdall` |
+| [`internal/`](internal/README.md) | All the code, with one README for each package |
+| [`migrations/`](migrations/README.md) | The files that make the tables |
+| [`scripts/`](scripts/README.md) | The check of a release's number |
+
+Files: `settings.go` holds Heimdall's own settings and carries the migrations; `openapi.yaml` describes every route; `forms.txt` lists the forms of what other products read; `Makefile` holds the commands; `Dockerfile` makes the container.
+
+## Depends on
+
+The shared library of [`odin`](https://github.com/iRavenIO/odin) and the Go libraries in `go.mod`.
+
+## Rules
+
+- A route that is registered is described in `openapi.yaml`, and the other way round. `make openapi` checks it.
+- A migration that was released never changes. `scripts/check-release.sh` refuses such a release.
+- No token, key or password is kept or logged in plain form.
+
+## Report a fault in the protection
+
+Please do not open an issue for it. Use "Report a vulnerability" on the page [Security](https://github.com/iRavenIO/heimdall/security) of this repository.
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE).

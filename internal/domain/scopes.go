@@ -1,0 +1,65 @@
+package domain
+
+import "slices"
+
+// keyScopes are the scopes an installation key may hold, each with the roles whose members may give it to a
+// key: nobody gives a key what they do not hold themself. The list holds the key scopes of every
+// product; a product that adds one changes this list in the same release. No scope of the members, of the
+// configuration, of the keys or of the owner is in it.
+//
+// act_for_user is no permission of a role. A key that holds it acts as any user, so only an owner or an admin
+// gives it.
+var keyScopes = func() map[string][]string {
+	all := []string{RoleOwner, RoleAdmin, "developer"}
+	top := []string{RoleOwner, RoleAdmin}
+	m := map[string][]string{}
+	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
+		"heimdall.groups.write", "act_for_user"} {
+		m[s] = top
+	}
+	for _, s := range []string{"heimdall.users.read", "odin.events.read",
+		"huginn.call", "huginn.route.override", "huginn.route.any_model", "huginn.usage.read", "huginn.jobs.read", "huginn.jobs.write",
+		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
+		"muninn.user", "muninn.shared.read", "muninn.shared.write"} {
+		m[s] = all
+	}
+	return m
+}()
+
+// KeyScope returns the roles that may give the scope to a key. It reports false for a scope that is not known
+// or that no key may hold.
+func KeyScope(scope string) ([]string, bool) {
+	roles, ok := keyScopes[scope]
+	return roles, ok
+}
+
+// productScopes are what a user can allow to act for them at a product: to a key of their own and to another
+// application.
+var productScopes = []string{"huginn.call", "muninn.user"}
+
+// DefaultKeyScopes are what a user's own key holds when it is made without a list. A scope that opens a user's own
+// data is given only to a key that asks for it by name.
+func DefaultKeyScopes() []string { return []string{"huginn.call"} }
+
+// UserKeyScopes are the scopes a user's own key may hold. saga.ingest is for a key only: a score does not say
+// yet which application wrote it, so one application could replace the score of another.
+func UserKeyScopes() []string { return append(ProductScopes(), "saga.ingest") }
+
+// ProductScopes are the scopes of a client that open a route of a product.
+func ProductScopes() []string { return slices.Clone(productScopes) }
+
+// SignInScopes are the scopes of OpenID Connect, which every client may have unless its list says less.
+func SignInScopes() []string { return []string{"openid", "email", "profile", "offline_access"} }
+
+// ClientScopes are all the scopes a client may have.
+func ClientScopes() []string { return append(SignInScopes(), productScopes...) }
+
+// KnownScope says whether the name is a scope of the platform, whoever may have it.
+func KnownScope(scope string) bool {
+	_, key := keyScopes[scope]
+	return key || slices.Contains(ClientScopes(), scope)
+}
+
+// OwnApplication says whether the client is one of the platform's own pages, whose tokens act as the user. The
+// ids are fixed: no admin and no tool file can give them to another client. A bundled tool is not one.
+func OwnApplication(client string) bool { return client == ClientConsole || client == ClientPortal }

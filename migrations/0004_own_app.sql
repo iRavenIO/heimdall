@@ -1,0 +1,1 @@
+ALTER TABLE heimdall_client ADD COLUMN own_app INTEGER NOT NULL DEFAULT 0;

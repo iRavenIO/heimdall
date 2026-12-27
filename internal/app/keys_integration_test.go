@@ -1,0 +1,414 @@
+//go:build integration
+
+// The routes and the upkeep of the keys, over the stack's database. See members_integration_test.go for what is
+// real and what is a fake; the two tests that must see the real cache say so and remove only their own entries.
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/iRavenIO/heimdall/internal/keys"
+	"github.com/iRavenIO/heimdall/internal/publish"
+	"github.com/iRavenIO/odin/pkg/cache"
+	"github.com/iRavenIO/odin/pkg/clock"
+	"github.com/iRavenIO/odin/pkg/credential"
+	"github.com/iRavenIO/odin/pkg/ids"
+	"github.com/iRavenIO/odin/pkg/rq"
+	"github.com/iRavenIO/odin/pkg/testkit"
+	"github.com/stretchr/testify/require"
+)
+
+func hashOf(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func recordOf(hash string) string { return cache.Key("heimdall", "key", hash) }
+
+// newKeys is a world with a signed-in developer.
+func newKeys(t *testing.T) (*world, string, string) {
+	w := newWorld(t)
+	user := w.person("developer")
+	return w, user, w.signIn(user)
+}
+
+func (w *world) makeKey(token, body string) (id, secret string) {
+	w.t.Helper()
+	got := w.call("POST", "/heimdall/v1/keys", token, body)
+	require.Equal(w.t, http.StatusCreated, got.status, got.raw)
+	id, _ = got.body["id"].(string)
+	secret, _ = got.body["secret"].(string)
+	return id, secret
+}
+
+// check asks the shared check of credentials who a key is.
+func check(v *credential.Verifier, raw string) (credential.Caller, int) {
+	var caller credential.Caller
+	h := v.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { caller = credential.From(r.Context()) }))
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Authorization", "Bearer "+raw)
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	return caller, res.Code
+}
+
+func (w *world) has(key string) bool {
+	w.t.Helper()
+	_, found, err := w.cache.Get(context.Background(), key)
+	require.NoError(w.t, err)
+	return found
+}
+
+func (w *world) keyRows() int {
+	return len(read(w.t, w.db, "SELECT id FROM heimdall_key"))
+}
+
+func TestKey_Format(t *testing.T) {
+	w, user, token := newKeys(t)
+	got := w.call("POST", "/heimdall/v1/keys", token, `{"name":"one","scopes":["huginn.call","huginn.call"]}`)
+	require.Equal(t, http.StatusCreated, got.status, got.raw)
+	id, secret := got.body["id"].(string), got.body["secret"].(string)
+	require.Regexp(t, `^odk_[0-9a-hjkmnp-tv-z]{26}_[A-Za-z0-9_-]{43}$`, secret)
+	require.Equal(t, strings.TrimPrefix(id, "key_"), secret[4:30])
+	require.Equal(t, secret[len(secret)-4:], got.body["hint"])
+	require.Equal(t, []any{"huginn.call"}, got.body["scopes"])
+	require.Nil(t, got.body["owner_user"])
+	require.Equal(t, user, got.body["created_by"])
+	require.Equal(t, []string{hashOf(secret)}, read(t, w.db, "SELECT hash FROM heimdall_key"))
+}
+
+func TestKey_SecretShownOnce_NotStored(t *testing.T) {
+	w, _, token := newKeys(t)
+	req, err := http.NewRequest("POST", w.base+"/heimdall/v1/keys", strings.NewReader(`{"name":"one","scopes":["huginn.call"]}`))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "same")
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	require.Equal(t, "no-store", res.Header.Get("Cache-Control"))
+	var made map[string]any
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&made))
+	secret := made["secret"].(string)
+	part := secret[31:]
+
+	list := w.call("GET", "/heimdall/v1/keys", token, "")
+	require.Contains(t, list.raw, made["id"])
+	require.NotContains(t, list.raw, part)
+	require.NotContains(t, list.raw, hashOf(secret))
+	require.NotContains(t, list.raw, "secret")
+	stored := read(t, w.db, "SELECT json_array(name, hash, hint, scopes, created_by) FROM heimdall_key")
+	require.NotContains(t, strings.Join(stored, ""), part)
+	require.NotContains(t, w.logs.String(), part)
+	for _, s := range w.queue.Sent("odin.heimdall.key.created") {
+		require.NotContains(t, string(s.Data), part)
+	}
+	require.Len(t, w.queue.Sent("odin.heimdall.key.created"), 1)
+	record, found, err := w.cache.Get(context.Background(), recordOf(hashOf(secret)))
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NotContains(t, record, part)
+}
+
+func TestKey_PassesCredential(t *testing.T) {
+	w, _, token := newKeys(t)
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call","heimdall.users.read"]}`)
+	caller, status := check(w.verifier, secret)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, credential.Key, caller.Kind)
+	require.Equal(t, id, caller.Key)
+	require.ElementsMatch(t, []string{"huginn.call", "heimdall.users.read"}, caller.Scopes)
+	require.Empty(t, caller.User)
+	_, status = check(w.verifier, secret[:len(secret)-1]+"!")
+	require.Equal(t, http.StatusUnauthorized, status)
+	// A key holds nothing of the keys themselves.
+	w.refused(w.call("GET", "/heimdall/v1/keys", secret, ""), 403, "forbidden")
+	w.refused(w.call("POST", "/heimdall/v1/keys", secret, `{"name":"two","scopes":["huginn.call"]}`), 403, "forbidden")
+
+	// Not even a record that claims to hold them gives a key these routes: they are for a signed-in person.
+	forged := w.key("heimdall.keys.read", "heimdall.keys.write")
+	w.refused(w.call("GET", "/heimdall/v1/keys", forged, ""), 403, "forbidden")
+	w.refused(w.call("POST", "/heimdall/v1/keys", forged, `{"name":"two","scopes":["huginn.call"]}`), 403, "forbidden")
+	w.refused(w.call("DELETE", "/heimdall/v1/keys/"+id, forged, ""), 403, "forbidden")
+
+	expiring := w.clk.Now().Add(time.Hour).Format(time.RFC3339)
+	_, short := w.makeKey(token, `{"name":"short","scopes":["huginn.call"],"expires_at":"`+expiring+`"}`)
+	_, status = check(w.verifier, short)
+	require.Equal(t, http.StatusOK, status)
+	w.clk.Add(2 * time.Hour)
+	_, status = check(w.verifier, short)
+	require.Equal(t, http.StatusUnauthorized, status)
+}
+
+func TestKey_ForbiddenScope(t *testing.T) {
+	w, _, token := newKeys(t)
+	for _, scope := range []string{"heimdall.members.write", "heimdall.keys.write", "heimdall.config.read",
+		"heimdall.owner.transfer", "nothing.at.all"} {
+		got := w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call","`+scope+`"]}`)
+		w.refused(got, 400, "invalid_request")
+		require.Contains(t, got.raw, scope)
+	}
+	// What the maker's role does not hold.
+	for _, scope := range []string{"heimdall.users.write", "heimdall.users.create", "heimdall.users.delete",
+		"heimdall.groups.write", "act_for_user"} {
+		w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["`+scope+`"]}`), 403, "forbidden")
+	}
+	past := w.clk.Now().Add(-time.Second).Format(time.RFC3339)
+	w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"expires_at":"`+past+`"}`), 400, "invalid_request")
+	require.Zero(t, w.keyRows())
+	w.makeKey(w.signIn(w.person("admin")), `{"name":"n","scopes":["heimdall.users.write","act_for_user"]}`)
+}
+
+func TestKey_RoleReadAtTheWrite(t *testing.T) {
+	w, developer, token := newKeys(t)
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	admin := w.person("admin")
+	adminToken := w.signIn(admin)
+	// The tokens still say admin and developer; the database says otherwise.
+	w.exec(`UPDATE heimdall_member SET role = 'developer' WHERE user_id = ?`, admin)
+	w.exec(`UPDATE heimdall_member SET role = 'reader' WHERE user_id = ?`, developer)
+	w.refused(w.call("POST", "/heimdall/v1/keys", adminToken, `{"name":"n","scopes":["heimdall.users.write"]}`), 403, "forbidden")
+	w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"]}`), 403, "forbidden")
+	w.refused(w.call("DELETE", "/heimdall/v1/keys/"+id, token, ""), 403, "forbidden")
+	require.Equal(t, 1, w.keyRows())
+	require.True(t, w.has(recordOf(hashOf(secret))))
+	require.Equal(t, []string{""}, read(t, w.db, "SELECT COALESCE(revoked_at, '') FROM heimdall_key"))
+}
+
+func TestKey_Revoke(t *testing.T) {
+	w, _, token := newKeys(t)
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	hash := hashOf(secret)
+	w.refused(w.call("DELETE", "/heimdall/v1/keys/"+ids.New("key"), token, ""), 404, "not_found")
+	for range 2 {
+		require.Equal(t, http.StatusNoContent, w.call("DELETE", "/heimdall/v1/keys/"+id, token, "").status)
+		require.False(t, w.has(recordOf(hash)))
+		require.True(t, w.has(cache.Key("heimdall", "revoked", "key", id)))
+	}
+	require.NotEmpty(t, w.queue.Sent("odin.heimdall.key.revoked"))
+	list := w.call("GET", "/heimdall/v1/keys", token, "")
+	require.NotContains(t, list.raw, `"revoked_at":null`)
+	// One key is read by its id, also when it is revoked, and as the list shows it.
+	one := w.call("GET", "/heimdall/v1/keys/"+id, token, "")
+	require.Equal(t, http.StatusOK, one.status)
+	require.Contains(t, list.raw, strings.TrimSpace(one.raw))
+	require.NotContains(t, one.raw, hash)
+	w.refused(w.call("GET", "/heimdall/v1/keys/"+ids.New("key"), token, ""), 404, "not_found")
+	w.refused(w.call("GET", "/heimdall/v1/keys/nothing", token, ""), 404, "not_found")
+
+	// A record that stayed behind, as when the cache failed: the next pass takes it away.
+	require.NoError(t, w.cache.Set(context.Background(), recordOf(hash), `{"key_id":"`+id+`","scopes":[]}`, 0))
+	require.NoError(t, w.cache.Del(context.Background(), cache.Key("heimdall", "revoked", "key", id)))
+	require.NoError(t, w.keys.Publish(context.Background(), w.clk.Now()))
+	require.False(t, w.has(recordOf(hash)))
+	require.True(t, w.has(cache.Key("heimdall", "revoked", "key", id)))
+}
+
+// A record that says something else than the row is written again.
+func TestKeyRecord_DifferentRepaired(t *testing.T) {
+	w, _, token := newKeys(t)
+	ctx := context.Background()
+	_, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	sum := sha256.Sum256([]byte(secret))
+	record := cache.Key("heimdall", "key", hex.EncodeToString(sum[:]))
+	right, found, err := w.cache.Get(ctx, record)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NoError(t, w.cache.Set(ctx, record, `{"key_id":"key_x","user":null,"scopes":["act_for_user"],"expires_at":null}`, 0))
+	require.NoError(t, w.keys.Publish(ctx, w.clk.Now()))
+	got, _, err := w.cache.Get(ctx, record)
+	require.NoError(t, err)
+	require.Equal(t, right, got)
+}
+
+func TestKeyRecord_StaleSwept(t *testing.T) {
+	w, _, token := newKeys(t)
+	ctx := context.Background()
+	old, oldSecret := w.makeKey(token, `{"name":"old","scopes":["huginn.call"]}`)
+	_, kept := w.makeKey(token, `{"name":"kept","scopes":["huginn.call"]}`)
+	_, lost := w.makeKey(token, `{"name":"lost","scopes":["huginn.call"]}`)
+	// Revoked long ago with its record left, and a record whose row is gone, as after a restored database.
+	w.exec(`UPDATE heimdall_key SET revoked_at = 1 WHERE id = ?`, old)
+	w.exec(`DELETE FROM heimdall_key WHERE name = 'lost'`)
+	require.NoError(t, w.keys.Sweep(ctx, w.clk.Now()))
+	require.False(t, w.has(recordOf(hashOf(oldSecret))))
+	require.False(t, w.has(recordOf(hashOf(lost))))
+	require.True(t, w.has(recordOf(hashOf(kept))))
+}
+
+// A user's own key has a record only while the user is active.
+func TestKeyRecord_OwnerNotActive(t *testing.T) {
+	w, _, token := newKeys(t)
+	ctx := context.Background()
+	_, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	record := recordOf(hashOf(secret))
+	owner := w.person("")
+	w.exec(`UPDATE heimdall_key SET owner_user = ?`, owner)
+	w.exec(`UPDATE heimdall_user SET status = 'suspended' WHERE id = ?`, owner)
+	require.NoError(t, w.keys.Sweep(ctx, w.clk.Now()))
+	require.False(t, w.has(record))
+	require.NoError(t, w.keys.Publish(ctx, w.clk.Now()))
+	require.False(t, w.has(record))
+	w.exec(`UPDATE heimdall_user SET status = 'active' WHERE id = ?`, owner)
+	require.NoError(t, w.keys.Publish(ctx, w.clk.Now()))
+	got, _, err := w.cache.Get(ctx, record)
+	require.NoError(t, err)
+	require.Contains(t, got, `"user":"`+owner+`"`)
+}
+
+// during revokes the key just before the upkeep writes its record: after the rows were read.
+type during struct {
+	cache.Client
+	once   sync.Once
+	before func()
+}
+
+func (d *during) Set(ctx context.Context, key, value string, life time.Duration) error {
+	if strings.HasPrefix(key, "heimdall:key:") {
+		d.once.Do(d.before)
+	}
+	return d.Client.Set(ctx, key, value, life)
+}
+
+func TestKeyRecord_RevokedDuringRefill(t *testing.T) {
+	w, _, token := newKeys(t)
+	ctx := context.Background()
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	record := recordOf(hashOf(secret))
+	require.NoError(t, w.cache.Del(ctx, record))
+	revoked := false
+	d := &during{Client: w.cache, before: func() {
+		require.Equal(t, http.StatusNoContent, w.call("DELETE", "/heimdall/v1/keys/"+id, token, "").status)
+		revoked = true
+	}}
+	upkeep := *w.keys
+	upkeep.Records = publish.Key{Cache: d}
+	require.NoError(t, upkeep.Publish(ctx, w.clk.Now()))
+	require.True(t, revoked)
+	require.False(t, w.has(record), "the upkeep wrote back the record of a revoked key")
+}
+
+func TestKey_Limit500(t *testing.T) {
+	w, _, token := newKeys(t)
+	w.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 499)
+		INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)
+		SELECT 'key_fill' || i, ?, 'f', 'fill' || i, 'hint', '[]', 'usr_f', 1 FROM n`, w.stack.Tenant)
+	// The keys of users take no room.
+	w.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20)
+		INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, owner_user, created_by, created_at)
+		SELECT 'key_own' || i, ?, 'f', 'own' || i, 'hint', '[]', 'usr_f', 'usr_f', 1 FROM n`, w.stack.Tenant)
+	got := make([]reply, 6)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() {
+			got[i], _ = w.send("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"]}`)
+		})
+	}
+	wg.Wait()
+	made := 0
+	for _, r := range got {
+		if r.status == http.StatusCreated {
+			made++
+			continue
+		}
+		w.refused(r, 400, "invalid_request")
+	}
+	require.Equal(t, 1, made)
+	require.Equal(t, 520, w.keyRows())
+	// A revoked key makes room.
+	w.exec(`UPDATE heimdall_key SET revoked_at = 1 WHERE id = 'key_fill1'`)
+	w.makeKey(token, `{"name":"n","scopes":["huginn.call"]}`)
+}
+
+func TestLastUsed_CopiedDaily(t *testing.T) {
+	w, _, token := newKeys(t)
+	ctx := context.Background()
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	for range 2 {
+		day := w.clk.Now().UTC().Format(time.DateOnly)
+		_, status := check(w.verifier, secret)
+		require.Equal(t, http.StatusOK, status)
+		require.NoError(t, w.keys.CopyUsed(ctx, w.clk.Now()))
+		require.Equal(t, []string{day}, read(t, w.db, "SELECT last_used_on FROM heimdall_key"))
+		w.clk.Add(26 * time.Hour) // past the life of the report
+	}
+	// What another product writes there is taken only if it can be a day.
+	was := read(t, w.db, "SELECT last_used_on FROM heimdall_key")
+	for _, bad := range []string{"zzzz", "9999-01-01", "2001-01-01"} {
+		require.NoError(t, w.cache.Set(ctx, cache.Key("heimdall", "key_used", id), bad, 0))
+		require.NoError(t, w.keys.CopyUsed(ctx, w.clk.Now()))
+		require.Equal(t, was, read(t, w.db, "SELECT last_used_on FROM heimdall_key"))
+	}
+}
+
+// The real cache and the real clock: the check has the record in memory when the key is revoked.
+func TestKey_RevokedRefusedWithin5s(t *testing.T) {
+	w, developer, token := newKeys(t)
+	ctx := context.Background()
+	store := testkit.Stack(t).Cache()
+	real := &keys.Handlers{Store: w.store, Records: publish.Key{Cache: store}, Cache: store, Queue: w.queue,
+		Settings: w.set, Clock: clock.System{}}
+	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
+	hash := hashOf(secret)
+	t.Cleanup(func() {
+		require.NoError(t, publish.Key{Cache: store}.Remove(ctx, hash))
+		require.NoError(t, store.Del(ctx, cache.Key("heimdall", "revoked", "key", id)))
+		require.NoError(t, store.Del(ctx, cache.Key("heimdall", "key_used", id)))
+	})
+	require.NoError(t, real.Publish(ctx, time.Now()))
+	v := credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: w.stack.Tenant}, store, clock.System{})
+	_, status := check(v, secret)
+	require.Equal(t, http.StatusOK, status)
+	require.NoError(t, real.Revoke(ctx, developer, id))
+	require.Eventually(t, func() bool { _, status := check(v, secret); return status == http.StatusUnauthorized },
+		5*time.Second+250*time.Millisecond, 20*time.Millisecond) // the check may remember "not revoked" for 5 seconds
+}
+
+// The running service and the real cache: this test's record is deleted and comes back.
+func TestKeyRecord_RefilledAfterFlush(t *testing.T) {
+	s := prepare(t)
+	s.mustMigrate(t)
+	ctx := context.Background()
+	store := s.stack.Cache()
+	for _, lock := range []string{"publish", "keys_hourly"} {
+		keepEntry(t, store, cache.Key("heimdall", "lock", lock))
+	}
+	id := ids.New("key")
+	hash := hashOf("odk_" + id)
+	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)
+		VALUES (?, ?, 'n', ?, 'hint', '["huginn.call"]', 'usr_x', 1)`, Args: []any{id, s.stack.Tenant, hash}})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, publish.Key{Cache: store}.Remove(ctx, hash)) })
+
+	log, err := os.CreateTemp(t.TempDir(), "log")
+	require.NoError(t, err)
+	defer func() { _ = log.Close() }()
+	cmd := exec.Command(s.program, "keys")
+	cmd.Env = append(s.env, "ODIN_HTTP_ADDR="+freeAddress(t), "ODIN_INTERNAL_ADDR="+freeAddress(t))
+	cmd.Stdout, cmd.Stderr = log, log
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	there := func() bool {
+		_, found, err := store.Get(ctx, recordOf(hash))
+		return err == nil && found
+	}
+	// The first pass waits for the lock of a run before this one, if there is one.
+	require.Eventually(t, there, 130*time.Second, 200*time.Millisecond)
+	require.NoError(t, store.Del(ctx, recordOf(hash)))
+	require.Eventually(t, there, 60*time.Second+5*time.Second, 200*time.Millisecond)
+}
