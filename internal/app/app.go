@@ -94,6 +94,7 @@ type boot struct {
 	baseURL, tenant, dbURL, cacheURL, queueURL string
 	keyURL, keyRole, keyTokenFile              string
 	toolsFile, providersFile, attributesFile   string
+	clientsFile                                string
 	httpAddr, internalAddr                     string
 	proxies                                    int
 	debug                                      bool
@@ -126,6 +127,7 @@ func readBoot() (boot, error) {
 		toolsFile:      os.Getenv("ODIN_TOOL_CLIENTS_FILE"),
 		providersFile:  os.Getenv("ODIN_SIGNIN_PROVIDERS_FILE"),
 		attributesFile: os.Getenv("ODIN_USER_ATTRIBUTES_FILE"),
+		clientsFile:    os.Getenv("ODIN_APP_CLIENTS_FILE"),
 		httpAddr:       or("ODIN_HTTP_ADDR", ":8080"),
 		internalAddr:   or("ODIN_INTERNAL_ADDR", ":8081"),
 		debug:          os.Getenv("ODIN_LOG_LEVEL") == "debug",
@@ -565,6 +567,7 @@ func (p *program) serve(ctx context.Context) error {
 		work.Go(func() { p.keepTools(background) })
 	case "members":
 		work.Go(func() { p.members().KeepNamedProviders(background, p.providersFile) })
+		work.Go(func() { p.members().KeepNamedClients(background, p.clientsFile) })
 	case "keys":
 		work.Go(func() { p.upkeep(background, id) })
 		work.Go(func() {

@@ -10,7 +10,7 @@ Starts each service of Heimdall: it reads the boot settings, opens the stores an
 
 ## Use
 
-`cmd/heimdall` calls `Run(ctx, service)` with `auth`, `members`, `keys` or `migrate`. A service answers on `ODIN_HTTP_ADDR` (`:8080`) and on `ODIN_INTERNAL_ADDR` (`:8081`), which has `/healthz`, `/readyz` and `/metrics`. Also read: `ODIN_TRUSTED_PROXIES` (1) and `ODIN_LOG_LEVEL`.
+`cmd/heimdall` calls `Run(ctx, service)` with `auth`, `members`, `keys` or `migrate`. A service answers on `ODIN_HTTP_ADDR` (`:8080`) and on `ODIN_INTERNAL_ADDR` (`:8081`), which has `/healthz`, `/readyz` and `/metrics`. Also read: `ODIN_TRUSTED_PROXIES` (1), `ODIN_LOG_LEVEL`, and the files that a deployment names: `ODIN_TOOL_CLIENTS_FILE` (`auth`), `ODIN_SIGNIN_PROVIDERS_FILE`, `ODIN_APP_CLIENTS_FILE` and `ODIN_USER_ATTRIBUTES_FILE` (`members`).
 
 ## Depends on
 

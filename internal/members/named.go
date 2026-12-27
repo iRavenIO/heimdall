@@ -37,12 +37,15 @@ type providerStore interface {
 	CreateProvider(ctx context.Context, p domain.ProviderRecord, most int, now time.Time) (bool, error)
 }
 
-// refused is why the file is not taken. It never holds anything of the file: secrets are in it.
+func (p namedProvider) id() string { return p.ID }
+
+// refused is why a file is not taken. It never holds anything of the file: secrets may be in it.
 type refused string
 
-func (r refused) Error() string { return "the file of the sign-in providers is refused: " + string(r) }
+func (r refused) Error() string { return "the file of the deployment is refused: " + string(r) }
 
-func readNamed(file string) ([]namedProvider, error) {
+// readNamed reads a list of at most `most` entries, each with an id of its own in the form given.
+func readNamed[T interface{ id() string }](file string, form *regexp.Regexp, most int) ([]T, error) {
 	f, err := os.Open(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, refused("missing")
@@ -60,26 +63,26 @@ func readNamed(file string) ([]namedProvider, error) {
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	var out []namedProvider
-	if d.Decode(&out) != nil || out == nil || d.Decode(new(json.RawMessage)) != io.EOF || len(out) > mostProviders {
+	var out []T
+	if d.Decode(&out) != nil || out == nil || d.Decode(new(json.RawMessage)) != io.EOF || len(out) > most {
 		return nil, refused("not_a_list")
 	}
 	seen := []string{}
 	for _, p := range out {
-		if !namedID.MatchString(p.ID) {
+		if !form.MatchString(p.id()) {
 			return nil, refused("id")
 		}
-		if slices.Contains(seen, p.ID) {
+		if slices.Contains(seen, p.id()) {
 			return nil, refused("twice")
 		}
-		seen = append(seen, p.ID)
+		seen = append(seen, p.id())
 	}
 	return out, nil
 }
 
 // nameProviders makes the providers of the file that are not there. One wrong entry keeps no other one away.
 func (h *Handlers) nameProviders(ctx context.Context, file string, to providerStore) error {
-	list, err := readNamed(file)
+	list, err := readNamed[namedProvider](file, namedID, mostProviders)
 	if err != nil {
 		return err
 	}
@@ -111,13 +114,17 @@ func (h *Handlers) nameProviders(ctx context.Context, file string, to providerSt
 
 // KeepNamedProviders makes the providers of the file, and looks at it again until ctx ends.
 func (h *Handlers) KeepNamedProviders(ctx context.Context, file string) {
+	keepNamed(ctx, file, "providers.file_refused", func() error { return h.nameProviders(ctx, file, h.Store) })
+}
+
+func keepNamed(ctx context.Context, file string, event logx.Word, name func() error) {
 	for file != "" {
 		wait := namedEvery
-		if err := h.nameProviders(ctx, file, h.Store); err != nil && ctx.Err() == nil {
+		if err := name(); err != nil && ctx.Err() == nil {
 			wait = namedRetry
 			var r refused
 			if errors.As(err, &r) {
-				logx.Event(ctx, "providers.file_refused", logx.Code(logx.Word(r)))
+				logx.Event(ctx, event, logx.Code(logx.Word(r)))
 			}
 		}
 		select {

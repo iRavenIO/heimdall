@@ -95,6 +95,19 @@ func (s Store) CreateClient(ctx context.Context, actor string, c AppClient, secr
 	})
 }
 
+// NameClient makes a public client that the deployment names, once. Every client that has the id already stays as it is.
+func (s Store) NameClient(ctx context.Context, c AppClient, now time.Time) (bool, error) {
+	at := now.UnixMilli()
+	return s.changed(ctx, rq.Stmt{
+		SQL: `INSERT INTO heimdall_client (id, tenant_id, name, kind, redirect_uris, logout_uris, allowed_origins,
+				direct_signin, own_app, scopes, created_at, updated_at)
+			SELECT ?, ?, ?, 'public', ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM heimdall_client) < ?
+			ON CONFLICT(id) DO NOTHING`,
+		Args: []any{c.ID, s.Tenant, c.Name, list(c.Redirects), list(c.Logouts), list(c.Origins), c.Direct,
+			bit(c.OwnApp), strings.Join(c.Scopes, " "), at, at, MostClients},
+	})
+}
+
 // UpdateClient writes over the version given. A public client keeps no secret; secretHash is that of a client
 // that becomes confidential, and empty to keep what there is.
 func (s Store) UpdateClient(ctx context.Context, actor string, c AppClient, secretHash string, now time.Time) (bool, error) {

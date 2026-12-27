@@ -10,7 +10,8 @@ The service `members`: the roles of the panel's members, the transfer of the own
 | `users.go`, `groups.go` | users, their sessions and keys, groups, the keys a member made |
 | `clients.go` | clients: their addresses, origins and secrets |
 | `providers.go` | list, add, change, test and delete outside providers |
-| `named.go` | make the outside providers that the deployment names in a file |
+| `named.go` | make the outside providers that the deployment names in the file `ODIN_SIGNIN_PROVIDERS_FILE` |
+| `named_clients.go` | make the public clients of apps that the deployment names in the file `ODIN_APP_CLIENTS_FILE` |
 
 ## Use
 
@@ -35,6 +36,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 - A suspended user has no mail record and no key record.
 - Keys named in `revoke_keys` are revoked in the transaction of the change of role or removal.
 - A client marked `own_app` is changed by the owner only, in the handler and in the statement. Its sessions end after the mark is off. If they cannot be ended, the client is put back as it was.
+- A provider or a client that the deployment names is made once. After that it belongs to the console. One that is deleted there comes back while the file names it.
 - A first-party or tool client is never changed. A client's secret is answered once. A disabled or deleted client loses its sessions, consents and origins.
 - A key may invite without a role. A role needs a person who holds `heimdall.members.write`.
 
