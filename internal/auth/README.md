@@ -39,6 +39,7 @@ The service `auth`: sign-in, registration, password reset, the first owner and O
 - A password reset writes the password and ends the sessions, even if the caller leaves.
 - The key list is never answered empty: services would keep it.
 - `email-code/send` answers and counts alike for every address. A code is kept as a hash, and its tries are counted before it is compared.
+- A password that somebody else set gives no code, session or token. The sign-in takes a new one first (`new_password`), and getting in by another way removes the given one. A way to sign in by a password reads the mark and the hash together with `Users.Password`.
 - A passkey challenge, a time-based step and a recovery code pass once.
 - A confirmed time-based code is removed only with a code, or within 10 minutes of a sign-in, and is never written over.
 - The `me` routes refuse a key and a session that has ended.

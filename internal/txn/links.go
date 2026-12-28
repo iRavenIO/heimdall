@@ -163,6 +163,17 @@ func (l Links) dropInvited(ctx context.Context, user string) error {
 	return l.Cache.Del(ctx, invited(user))
 }
 
+// ResetUser reads whose password a reset token sets, and leaves the token good.
+func (l Links) ResetUser(ctx context.Context, token string) (string, bool, error) {
+	raw, found, err := l.Cache.Get(ctx, linkKey("reset", token))
+	if err != nil || !found {
+		return "", false, err
+	}
+	var r reset
+	err = json.Unmarshal([]byte(raw), &r)
+	return r.User, err == nil, err
+}
+
 // TakeReset uses a reset token and returns its user and when it was made.
 func (l Links) TakeReset(ctx context.Context, token string) (string, int64, error) {
 	var r reset

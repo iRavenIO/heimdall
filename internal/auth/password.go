@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
@@ -62,7 +63,7 @@ func (h *Handlers) password(w http.ResponseWriter, r *http.Request) error {
 		return limited(retry)
 	}
 	at := h.Clock.Now()
-	user, hash, ok, rehash, err := h.check(ctx, address.Norm, in.Password)
+	user, hash, given, ok, rehash, err := h.check(ctx, address.Norm, in.Password)
 	if err != nil {
 		_ = try.Succeeded(ctx) // nothing was found wrong, so the place is given back
 		return err
@@ -84,7 +85,7 @@ func (h *Handlers) password(w http.ResponseWriter, r *http.Request) error {
 	if rehash {
 		h.rehash(ctx, user, hash, in.Password)
 	}
-	t, err := h.Txns.Passed(ctx, in.Transaction, user, at, "pwd")
+	t, err := h.Txns.PassedByPassword(ctx, in.Transaction, user, at, given)
 	if err != nil {
 		return err
 	}
@@ -93,17 +94,17 @@ func (h *Handlers) password(w http.ResponseWriter, r *http.Request) error {
 
 // check reads the user of an address and compares the password. A user who is not active is compared with the
 // dummy, as nobody is. The same reads are made for every address.
-func (h *Handlers) check(ctx context.Context, norm, password string) (user, hash string, ok, rehash bool, err error) {
+func (h *Handlers) check(ctx context.Context, norm, password string) (user, hash string, given, ok, rehash bool, err error) {
 	u, found, err := h.Users.UserByAddress(ctx, norm)
 	if err != nil {
-		return "", "", false, false, err
+		return "", "", false, false, false, err
 	}
 	if found {
 		user = u.ID
 	}
-	stored, err := h.Users.PasswordHash(ctx, user)
+	stored, given, err := h.Users.Password(ctx, user)
 	if err != nil {
-		return "", "", false, false, err
+		return "", "", false, false, false, err
 	}
 	if found && u.Status == domain.StatusActive {
 		hash = stored
@@ -113,7 +114,88 @@ func (h *Handlers) check(ctx context.Context, norm, password string) (user, hash
 		logx.Event(ctx, "password.hash_unreadable", logx.ID(user))
 		err = nil
 	}
-	return user, hash, ok, rehash, err
+	return user, hash, given, ok, rehash, err
+}
+
+// newPassword is POST /heimdall/v1/signin/new-password. Whoever passed with a password that somebody else set chooses one of
+// their own, and goes on. The old one is good for nothing else.
+func (h *Handlers) newPassword(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		proof
+		Password string `json:"password"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if _, err := h.own(r, in.proof); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	t, err := h.Txns.Expect(ctx, in.Transaction, txn.NewPassword)
+	if err != nil {
+		return err
+	}
+	if domain.ValidPassword(in.Password) != nil {
+		return passwordRefused("password_rules")
+	}
+	// Not two at once, and not beside a reset.
+	release, mine, err := h.Links.HoldReset(ctx, t.User)
+	if err != nil {
+		return err
+	}
+	if !mine {
+		return errs.New("version_conflict", map[string]any{"state": t.State})
+	}
+	defer release()
+	old, given, err := h.Users.Password(ctx, t.User)
+	if err != nil {
+		return err
+	}
+	if !given {
+		// Chosen in another sign-in, or gone: whoever holds only the old password begins again.
+		return errs.New("transaction_expired")
+	}
+	same, _, err := h.Hasher.Check(ctx, in.Password, old)
+	if err != nil {
+		return err
+	}
+	if same {
+		return passwordRefused("same_password")
+	}
+	hash, err := h.Hasher.Hash(ctx, in.Password)
+	if err != nil {
+		return err
+	}
+	// A new password must not stand beside the old sessions because the caller went away.
+	ctx, cancel := sess.Finish(ctx)
+	defer cancel()
+	written, err := h.Users.ReplaceGivenPassword(ctx, t.User, hash, h.Clock.Now())
+	if err != nil {
+		return err
+	}
+	if !written {
+		return errs.New("transaction_expired")
+	}
+	h.changed(ctx, t.User, "password")
+	if err := h.Sessions.RevokeUser(ctx, t.User); err != nil {
+		return err
+	}
+	if err := h.Links.EndVerifications(ctx, t.User); err != nil {
+		return err
+	}
+	stamped, err := h.Sessions.Stamp(ctx, t.User)
+	if err != nil {
+		return err
+	}
+	if t, err = h.Txns.PasswordChosen(ctx, t.ID, time.UnixMilli(stamped)); err != nil {
+		return err
+	}
+	return h.answer(w, r, t)
+}
+
+// passwordRefused tells a page why a new password is refused: password_rules, or same_password for the one that was given.
+func passwordRefused(reason string) error {
+	return errs.New("invalid_request", map[string]any{"field": "password", "reason": reason, "min": domain.MinPassword, "max": domain.MaxPassword})
 }
 
 func (h *Handlers) rehash(ctx context.Context, user, old, password string) {
@@ -193,6 +275,24 @@ func (h *Handlers) reset(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Invalid("password")
 	}
 	ctx := r.Context()
+	// Whoever set a password for somebody knows it. It does not become the person's own by a link. The link stays good.
+	if user, found, err := h.Links.ResetUser(ctx, in.Token); err != nil {
+		return err
+	} else if found {
+		old, given, err := h.Users.Password(ctx, user)
+		if err != nil {
+			return err
+		}
+		if given {
+			same, _, err := h.Hasher.Check(ctx, in.Password, old)
+			if err != nil {
+				return err
+			}
+			if same {
+				return passwordRefused("same_password")
+			}
+		}
+	}
 	hash, err := h.Hasher.Hash(ctx, in.Password)
 	if err != nil {
 		return err

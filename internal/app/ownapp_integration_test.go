@@ -369,7 +369,7 @@ func TestOwnApp_DeletesTheAccount(t *testing.T) {
 func TestAppWithoutOrigin_NothingOfABrowser(t *testing.T) {
 	w := accounts(t)
 	for path, body := range map[string]string{
-		"signin/start": `{}`, "signin/transaction": `{}`, "signin/password": `{}`, "signin/finish": `{}`, "signin/totp": `{}`,
+		"signin/start": `{}`, "signin/transaction": `{}`, "signin/password": `{}`, "signin/finish": `{}`, "signin/totp": `{}`, "signin/new-password": `{}`,
 		"signin/email-code/send": `{}`, "signin/email-code/verify": `{}`, "signin/passkey/options": `{}`, "signin/passkey/verify": `{}`,
 		"register": `{}`, "register/verify": `{}`, "register/resend": `{}`, "password/forgot": `{}`, "password/reset": `{}`,
 	} {

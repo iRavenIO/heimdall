@@ -275,8 +275,13 @@ func (h *Handlers) finish(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	if _, err := h.own(r, in); err != nil {
+	held, err := h.own(r, in)
+	if err != nil {
 		return err
+	}
+	// A program that does not know this state gets words that it can show.
+	if held.State == txn.NewPassword {
+		return errs.New("new_password_required")
 	}
 	if err := h.settled(ctx, in.Transaction); err != nil {
 		return err

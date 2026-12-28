@@ -167,6 +167,7 @@ func (u *Users) clear(user, name string) {
 		return
 	}
 	delete(u.Hashes, user)
+	delete(u.Given, user)
 	delete(u.Seals, user)
 	delete(u.Facts.TOTP, user)
 	maps.DeleteFunc(u.Identities, func(_, owner string) bool { return owner == user })

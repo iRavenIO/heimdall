@@ -180,20 +180,65 @@ func (s Store) ChangeAddress(ctx context.Context, user string, a domain.Address,
 
 // PasswordHash returns a user's stored hash, empty when there is none.
 func (s Store) PasswordHash(ctx context.Context, user string) (string, error) {
-	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{SQL: `SELECT hash FROM heimdall_password WHERE user_id = ?`, Args: []any{user}})
-	if err != nil || !rows.Next() {
-		return "", err
-	}
-	var hash string
-	err = rows.Scan(&hash)
+	hash, _, err := s.Password(ctx, user)
 	return hash, err
 }
 
-// SetPassword writes a user's password. A user who is deleted or unknown gets none. mailbox is as in
+// Password returns with the hash whether somebody else set the password. Both come from one read, so that a new password
+// written meanwhile cannot lend its mark to the old hash.
+func (s Store) Password(ctx context.Context, user string) (string, bool, error) {
+	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{SQL: `SELECT hash, set_by_other FROM heimdall_password WHERE user_id = ?`, Args: []any{user}})
+	if err != nil || !rows.Next() {
+		return "", false, err
+	}
+	var (
+		hash  string
+		given int64
+	)
+	err = rows.Scan(&hash, &given)
+	return hash, given != 0, err
+}
+
+const isGiven = `EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ? AND set_by_other = 1)`
+
+// raiseIfGiven raises the time of signinChanged for a user whose password somebody else set. It stands before the write
+// that takes the mark away.
+func raiseIfGiven(user string, at int64) rq.Stmt {
+	return rq.Stmt{SQL: `UPDATE heimdall_user SET ` + signinChanged + ` WHERE id = ? AND status = 'active' AND ` + isGiven,
+		Args: []any{at, user, user}}
+}
+
+// ReplaceGivenPassword writes the password that a person chose in place of one that somebody else set, and raises the time
+// of signinChanged. Of two at once one is written. It says whether this one was.
+func (s Store) ReplaceGivenPassword(ctx context.Context, user, hash string, now time.Time) (bool, error) {
+	at := now.UnixMilli()
+	if _, err := s.DB.Exec(ctx, raiseIfGiven(user, at), rq.Stmt{
+		SQL: `UPDATE heimdall_password SET hash = ?, set_by_other = 0, updated_at = ? WHERE user_id = ? AND set_by_other = 1
+			AND EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND status = 'active')`,
+		Args: []any{hash, at, user, user},
+	}); err != nil {
+		return false, err
+	}
+	// A write sent twice changes no row the second time, so the answer is read back. A hash has a salt: no other is the same.
+	held, given, err := s.Password(ctx, user)
+	return held == hash && !given, err
+}
+
+// DropGivenPassword removes a password that somebody else set. Most users have none, so it reads before it writes.
+func (s Store) DropGivenPassword(ctx context.Context, user string) error {
+	_, given, err := s.Password(ctx, user)
+	if err != nil || !given {
+		return err
+	}
+	_, err = s.DB.Exec(ctx, rq.Stmt{SQL: `DELETE FROM heimdall_password WHERE user_id = ? AND set_by_other = 1`, Args: []any{user}})
+	return err
+}
+
+// SetPassword writes the password that a user chose. A user who is deleted or unknown gets none. mailbox is as in
 // addedBy.
 func (s Store) SetPassword(ctx context.Context, user, hash string, now time.Time, mailbox bool) error {
-	_, err := s.DB.Exec(ctx, addedBy(mailbox, user, now.UnixMilli(), `SELECT 1 FROM heimdall_password WHERE user_id = ?`, user,
-		s.password(user, hash, now))...)
+	_, err := s.DB.Exec(ctx, append([]rq.Stmt{raiseIfGiven(user, now.UnixMilli())},
+		addedBy(mailbox, user, now.UnixMilli(), `SELECT 1 FROM heimdall_password WHERE user_id = ?`, user, s.password(user, hash, now))...)...)
 	return err
 }
 
@@ -201,7 +246,7 @@ func (s Store) password(user, hash string, now time.Time) rq.Stmt {
 	return rq.Stmt{
 		SQL: `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at)
 			SELECT id, ?, ?, ? FROM heimdall_user WHERE id = ? AND status <> 'deleted'
-			ON CONFLICT(user_id) DO UPDATE SET hash = excluded.hash, updated_at = excluded.updated_at`,
+			ON CONFLICT(user_id) DO UPDATE SET hash = excluded.hash, updated_at = excluded.updated_at, set_by_other = 0`,
 		Args: []any{s.Tenant, hash, now.UnixMilli(), user},
 	}
 }

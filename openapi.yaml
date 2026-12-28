@@ -1069,6 +1069,36 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/signin/new-password:
+    post:
+      operationId: chooseNewPassword
+      summary: Choose a password in place of one that somebody else set, and go on with the sign-in.
+      description: "A refused password is 400 with the details field, min, max and reason: password_rules, or same_password for the one that was given."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [transaction, password], properties: { transaction: { type: string }, transaction_secret: { type: string }, password: { type: string } } }
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/me/passkeys:
     get:
       operationId: listPasskeys
@@ -2345,6 +2375,10 @@ components:
           type: string
     Transaction:
       type: object
+      description: >-
+        After a lost answer do not send the step again. Read the transaction, a browser with GET /heimdall/v1/signin/transaction/{id}
+        and a program with POST /heimdall/v1/signin/transaction and its secret, and go on from the state it names. When that answers
+        transaction_expired, as it does after signin/finish, begin a new sign-in.
       required: [transaction, mode, state, ways, client, registration, scopes]
       properties:
         scopes: { type: array, items: { type: string }, description: "What the application asks; empty in mode direct." }
@@ -2352,7 +2386,7 @@ components:
         transaction: { type: string }
         mode: { type: string, enum: [oidc, direct] }
         transaction_secret: { type: string, description: "Only in the answer of signin/start. Send it with every later call for this transaction." }
-        state: { type: string, enum: [first_factor, second_factor, verify_email, consent, ready] }
+        state: { type: string, enum: [first_factor, second_factor, new_password, verify_email, consent, ready], description: "new_password: the password that passed was set by somebody else. signin/new-password takes the person's own." }
         ways:
           type: object
           required: [password, email_code, passkey, providers]
@@ -2378,7 +2412,7 @@ components:
             redirect_host: { type: string, description: "Only for a client that is not first-party: the host of the return address, with a port that is not the scheme's own, or the scheme of an application's own address." }
         registration: { type: string, enum: [closed, invite, open] }
     UserListed: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }
-    User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, passkeys, providers, totp], properties: { password: { type: boolean }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
+    User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
     KeyScope: { type: object, additionalProperties: false, required: [scope, roles, strong, source], properties: { scope: { type: string }, roles: { type: array, items: { type: string } }, strong: { type: boolean }, source: { type: string, enum: [code, file], description: "file: declared by the deployment" } } }

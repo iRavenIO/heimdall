@@ -887,10 +887,10 @@ type resetDuring struct {
 	then func(user string)
 }
 
-func (r resetDuring) PasswordHash(ctx context.Context, user string) (string, error) {
-	hash, err := r.Users.PasswordHash(ctx, user)
+func (r resetDuring) Password(ctx context.Context, user string) (string, bool, error) {
+	hash, given, err := r.Users.Password(ctx, user)
 	r.then(user)
-	return hash, err
+	return hash, given, err
 }
 
 func TestReset_DuringTheCheckOfTheOldPassword(t *testing.T) {

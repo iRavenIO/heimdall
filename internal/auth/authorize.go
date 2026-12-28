@@ -187,6 +187,14 @@ func (h *Handlers) authorize(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return broken(w, r, err)
 		}
+		if found && slices.Contains(held.AMR, "pwd") {
+			// A copy of an older release lets a given password in. Who comes back with that has to give it again.
+			_, given, err := h.Users.Password(ctx, held.User)
+			if err != nil {
+				return broken(w, r, err)
+			}
+			found = !given
+		}
 		if found {
 			moved, err := h.Txns.PassedElsewhere(ctx, t.ID, held.User, time.UnixMilli(held.AuthTime), held.Proven, held.AMR...)
 			switch {

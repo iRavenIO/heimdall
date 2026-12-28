@@ -156,7 +156,7 @@ func (s *setup) requireClients(t *testing.T) {
 		"cli_odin_internal " + s.stack.Tenant + " confidential 10",
 		"cli_yggdrasil " + s.stack.Tenant + " public 10",
 	}, read(t, s.db, "SELECT id || ' ' || tenant_id || ' ' || kind || ' ' || first_party || direct_signin FROM heimdall_client ORDER BY id"))
-	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
 }
 
 func TestMigrate_TwiceIsSame(t *testing.T) {
@@ -168,18 +168,25 @@ func TestMigrate_TwiceIsSame(t *testing.T) {
 	require.Equal(t, first, s.state(t))
 }
 
-// A key from before the key clients is the same after the migration and belongs to none.
+// A key from before the key clients is the same after the migration and belongs to none. A password from before the mark is
+// the person's own.
 func TestMigrate_KeyBeforeClients(t *testing.T) {
 	s := prepare(t)
 	s.mustMigrate(t)
 	ctx := context.Background()
 	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_key_client`}, rq.Stmt{SQL: `DROP INDEX heimdall_key_of_client`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_key DROP COLUMN client_id`}, rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN signin_changed_at`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_password DROP COLUMN set_by_other`},
+		rq.Stmt{SQL: `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at) VALUES ('usr_old', ?, 'h', 1)`, Args: []any{s.stack.Tenant}},
 		rq.Stmt{SQL: `DELETE FROM heimdall_schema_migration WHERE number >= 6`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)
 			VALUES ('key_old', ?, 'old', 'h', 'abcd', '["huginn.call"]', 'usr_one', 1)`, Args: []any{s.stack.Tenant}})
 	require.NoError(t, err)
 	s.mustMigrate(t)
+	hash, given, err := store.Store{DB: s.db, Tenant: s.stack.Tenant}.Password(ctx, "usr_old")
+	require.NoError(t, err)
+	require.Equal(t, "h", hash)
+	require.False(t, given)
 	live, err := store.Store{DB: s.db, Tenant: s.stack.Tenant}.LiveKeys(ctx, time.Now())
 	require.NoError(t, err)
 	require.Equal(t, []store.LiveKey{{ID: "key_old", Hash: "h", Scopes: []string{"huginn.call"}, Groups: []string{}, CreatedBy: "usr_one"}}, live)

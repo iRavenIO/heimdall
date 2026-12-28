@@ -111,6 +111,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	rt.Handle("POST /heimdall/v1/signin/passkey/options", h.passkeyRequest, open, signin...)
 	rt.Handle("POST /heimdall/v1/signin/passkey/verify", h.passkeyVerify, open, signin...)
 	rt.Handle("POST /heimdall/v1/signin/totp", h.secondFactor, open, signin...)
+	rt.Handle("POST /heimdall/v1/signin/new-password", h.newPassword, open, signin...)
 	// The email code can make an account, so it is not open during installation, as registering is not.
 	rt.Handle("POST /heimdall/v1/signin/email-code/send", h.sendCode, open, httpx.Cookie())
 	rt.Handle("POST /heimdall/v1/signin/email-code/verify", h.verifyCode, open, httpx.Cookie())

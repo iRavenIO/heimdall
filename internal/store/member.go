@@ -300,29 +300,31 @@ func (s Store) invites(ctx context.Context, rest string, args ...any) ([]Invitat
 
 // SignInWays is what an account can sign in with: nothing secret, and nothing of the account at a provider.
 type SignInWays struct {
-	Password  bool     `json:"password"`
-	Passkeys  int64    `json:"passkeys"`
-	Providers []string `json:"providers"`
-	TOTP      bool     `json:"totp"`
+	Password bool `json:"password"`
+	// PasswordGiven says that somebody else set the password, and that it still waits for its first use.
+	PasswordGiven bool     `json:"password_given"`
+	Passkeys      int64    `json:"passkeys"`
+	Providers     []string `json:"providers"`
+	TOTP          bool     `json:"totp"`
 }
 
 // SignInWays reads them. A link to a provider that was removed is no way to sign in and is left out.
 func (s Store) SignInWays(ctx context.Context, user string) (SignInWays, error) {
 	out := SignInWays{Providers: []string{}}
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
-		SQL: `SELECT EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ?),
+		SQL: `SELECT EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ?), ` + isGiven + `,
 				(SELECT COUNT(*) FROM heimdall_passkey WHERE user_id = ?),
 				EXISTS (SELECT 1 FROM heimdall_totp WHERE user_id = ? AND confirmed_at IS NOT NULL)`,
-		Args: []any{user, user, user},
+		Args: []any{user, user, user, user},
 	})
 	if err != nil || !rows.Next() {
 		return out, err
 	}
-	var password, totp int64
-	if err := rows.Scan(&password, &out.Passkeys, &totp); err != nil {
+	var password, given, totp int64
+	if err := rows.Scan(&password, &given, &out.Passkeys, &totp); err != nil {
 		return out, err
 	}
-	out.Password, out.TOTP = password != 0, totp != 0
+	out.Password, out.PasswordGiven, out.TOTP = password != 0, given != 0, totp != 0
 	linked, err := s.Identities(ctx, user)
 	if err != nil {
 		return out, err
