@@ -85,6 +85,9 @@ type Verification struct {
 	Purpose     string `json:"purpose"`
 	// Transaction is the sign-in that asked for the link.
 	Transaction string `json:"transaction,omitempty"`
+	// Proven says that the session which asked for a new address proved more than the mailbox. A link of an older
+	// release does not say it, and counts as one that proved no more.
+	Proven bool `json:"proven,omitempty"`
 }
 
 type reset struct {

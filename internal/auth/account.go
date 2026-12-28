@@ -243,7 +243,7 @@ func (h *Handlers) changePassword(w http.ResponseWriter, r *http.Request) error 
 	if err := h.endOthers(ctx, m); err != nil {
 		return err
 	}
-	if err := h.Users.SetPassword(ctx, m.user.ID, hash, h.Clock.Now()); err != nil {
+	if err := h.Users.SetPassword(ctx, m.user.ID, hash, h.Clock.Now(), m.mailbox && present == ""); err != nil {
 		return err
 	}
 	h.changed(ctx, m.user.ID, "password")
@@ -293,11 +293,11 @@ func (h *Handlers) changeEmail(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer job.release()
 	at := h.Clock.Now().UnixMilli()
-	job.run(ctx, "email_change", func(ctx context.Context) error { return h.askNewAddress(ctx, m.user, a, at) })
+	job.run(ctx, "email_change", func(ctx context.Context) error { return h.askNewAddress(ctx, m.user, a, at, !m.mailbox) })
 	return httpx.NoContent(w)
 }
 
-func (h *Handlers) askNewAddress(ctx context.Context, u domain.User, a domain.Address, asked int64) error {
+func (h *Handlers) askNewAddress(ctx context.Context, u domain.User, a domain.Address, asked int64, proven bool) error {
 	if a.Norm == u.EmailNorm {
 		return nil
 	}
@@ -305,7 +305,7 @@ func (h *Handlers) askNewAddress(ctx context.Context, u domain.User, a domain.Ad
 		return err
 	}
 	token, err := h.Links.NewVerification(ctx, txn.Verification{User: u.ID, Address: a.Shown, AddressNorm: a.Norm,
-		Purpose: txn.PurposeChange})
+		Purpose: txn.PurposeChange, Proven: proven})
 	if err != nil {
 		return err
 	}

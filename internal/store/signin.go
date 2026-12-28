@@ -160,13 +160,17 @@ func (s Store) VerifyAddress(ctx context.Context, user, norm string, now time.Ti
 	return err
 }
 
-// ChangeAddress gives a user a new, verified address. Another user's is email_taken.
-func (s Store) ChangeAddress(ctx context.Context, user string, a domain.Address, now time.Time) error {
+// ChangeAddress gives a user a new, verified address. Another user's is email_taken. mailbox is as in addedBy.
+func (s Store) ChangeAddress(ctx context.Context, user string, a domain.Address, now time.Time, mailbox bool) error {
 	at := now.UnixMilli()
+	set, args := "", []any{a.Shown, a.Norm, at, at}
+	if mailbox {
+		set, args = `, `+signinChanged, append(args, at)
+	}
 	_, err := s.DB.Exec(ctx, rq.Stmt{
-		SQL: `UPDATE heimdall_user SET email = ?, email_norm = ?, email_verified_at = ?, updated_at = ?, version = version + 1
+		SQL: `UPDATE heimdall_user SET email = ?, email_norm = ?, email_verified_at = ?, updated_at = ?, version = version + 1` + set + `
 			WHERE id = ? AND status = 'active'`,
-		Args: []any{a.Shown, a.Norm, at, at, user},
+		Args: append(args, user),
 	})
 	if rq.IsConstraint(err) {
 		return errs.New("email_taken")
@@ -185,9 +189,11 @@ func (s Store) PasswordHash(ctx context.Context, user string) (string, error) {
 	return hash, err
 }
 
-// SetPassword writes a user's password. A user who is deleted or unknown gets none.
-func (s Store) SetPassword(ctx context.Context, user, hash string, now time.Time) error {
-	_, err := s.DB.Exec(ctx, s.password(user, hash, now))
+// SetPassword writes a user's password. A user who is deleted or unknown gets none. mailbox is as in
+// addedBy.
+func (s Store) SetPassword(ctx context.Context, user, hash string, now time.Time, mailbox bool) error {
+	_, err := s.DB.Exec(ctx, addedBy(mailbox, user, now.UnixMilli(), `SELECT 1 FROM heimdall_password WHERE user_id = ?`, user,
+		s.password(user, hash, now))...)
 	return err
 }
 

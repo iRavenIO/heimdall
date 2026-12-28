@@ -30,7 +30,7 @@ func TestFactorStatements(t *testing.T) {
 			PublicKey: "{}", Created: now.UnixMilli()}
 	}
 	add := func(p domain.Passkey, most int) bool {
-		ok, err := db.AddPasskey(ctx, p, most)
+		ok, err := db.AddPasskey(ctx, p, most, false)
 		require.NoError(t, err)
 		return ok
 	}
@@ -85,9 +85,9 @@ func TestFactorStatements(t *testing.T) {
 	has, err := db.HasTOTP(ctx, u.ID)
 	require.NoError(t, err)
 	require.False(t, has)
-	require.False(t, ok(db.ConfirmTOTP(ctx, u.ID, "one", "three", now)))
-	require.True(t, ok(db.ConfirmTOTP(ctx, u.ID, "two", "three", now)))
-	require.False(t, ok(db.ConfirmTOTP(ctx, u.ID, "three", "again", now)))
+	require.False(t, ok(db.ConfirmTOTP(ctx, u.ID, "one", "three", now, false)))
+	require.True(t, ok(db.ConfirmTOTP(ctx, u.ID, "two", "three", now, false)))
+	require.False(t, ok(db.ConfirmTOTP(ctx, u.ID, "three", "again", now, false)))
 	require.False(t, ok(db.SetTOTP(ctx, u.ID, "four", now)), "a confirmed one stays")
 	require.True(t, ok(db.SwapTOTP(ctx, u.ID, "three", "five")))
 	require.False(t, ok(db.SwapTOTP(ctx, u.ID, "three", "six")))
@@ -117,7 +117,7 @@ func TestClaimStatements(t *testing.T) {
 	u := newUser("claim@test.invalid")
 	_, err := db.CreateUser(ctx, store.NewUser{User: u, PasswordHash: "stranger"}, now)
 	require.NoError(t, err)
-	added, err := db.AddPasskey(ctx, domain.Passkey{ID: "pky_c", User: u.ID, Name: "n", Credential: "c", PublicKey: "{}"}, 10)
+	added, err := db.AddPasskey(ctx, domain.Passkey{ID: "pky_c", User: u.ID, Name: "n", Credential: "c", PublicKey: "{}"}, 10, false)
 	require.NoError(t, err)
 	require.True(t, added)
 	_, err = db.SetTOTP(ctx, u.ID, "sealed", now)

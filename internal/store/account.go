@@ -91,6 +91,16 @@ func (s Store) Identities(ctx context.Context, user string) ([]domain.LinkedIden
 const signinChanged = `signin_changed_at = MAX(COALESCE(signin_changed_at, 0), ?,
 	COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = heimdall_user.id), 0))`
 
+// addedBy gives the write of a new way to sign in. mailbox says that whoever adds it proved the mailbox and nothing
+// else: then the time rises, if there finds with arg that the write was done.
+func addedBy(mailbox bool, user string, at int64, there string, arg any, write rq.Stmt) []rq.Stmt {
+	if !mailbox {
+		return []rq.Stmt{write}
+	}
+	return []rq.Stmt{write, {SQL: `UPDATE heimdall_user SET ` + signinChanged + ` WHERE id = ? AND EXISTS (` + there + `)`,
+		Args: []any{at, user, arg}}}
+}
+
 // DeleteIdentity unlinks an identity if the user can still sign in without it, or if it is no way to sign in
 // anyway. The condition is in the statement, so that two removals at once cannot take the last two ways.
 func (s Store) DeleteIdentity(ctx context.Context, user, id string, on Ways, now time.Time) (bool, error) {

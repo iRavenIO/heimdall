@@ -35,6 +35,8 @@ type me struct {
 	session string
 	// fresh is how much longer the sign-in stands in for a proof.
 	fresh time.Duration
+	// mailbox is sess.Info.MailboxOnly. A way to sign in that is added then raises the time of store.signinChanged.
+	mailbox bool
 }
 
 // signedIn reads the caller. A key that acts for a user is no user here, and a session that has ended is none,
@@ -56,7 +58,8 @@ func (h *Handlers) signedIn(r *http.Request) (me, error) {
 	if !found || info.User != c.User || !ok || u.Status != domain.StatusActive {
 		return me{}, errs.New("forbidden")
 	}
-	return me{user: u, session: c.Session, fresh: info.AuthTime.Add(fresh).Sub(h.Clock.Now())}, nil
+	return me{user: u, session: c.Session, fresh: info.AuthTime.Add(fresh).Sub(h.Clock.Now()),
+		mailbox: info.MailboxOnly()}, nil
 }
 
 func signInAgain() error { return errs.New("forbidden", map[string]any{"reason": "sign_in_again"}) }
@@ -234,7 +237,7 @@ func (h *Handlers) addPasskey(w http.ResponseWriter, r *http.Request) error {
 	}
 	p := domain.Passkey{ID: ids.New(domain.PrefixPasskey), User: m.user.ID, Name: name, PublicKey: string(kept),
 		Credential: base64.RawURLEncoding.EncodeToString(c.ID), SignCount: c.SignCount, Created: h.Clock.Now().UnixMilli()}
-	added, err := h.Factors.AddPasskey(ctx, p, maxPasskeys)
+	added, err := h.Factors.AddPasskey(ctx, p, maxPasskeys, m.mailbox)
 	if err != nil {
 		return err
 	}
@@ -370,7 +373,7 @@ func (h *Handlers) confirmTOTP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if ok, err = h.Factors.ConfirmTOTP(ctx, m.user.ID, row.Sealed, sealed, h.Clock.Now()); err != nil {
+	if ok, err = h.Factors.ConfirmTOTP(ctx, m.user.ID, row.Sealed, sealed, h.Clock.Now(), m.mailbox); err != nil {
 		return err
 	}
 	if !ok {

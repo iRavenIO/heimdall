@@ -151,7 +151,7 @@ func (w *world) account() account {
 	w.exec(`UPDATE heimdall_user SET email = ?, email_norm = ?, email_verified_at = 1 WHERE id = ?`, a.email, a.email, a.id)
 	hash, err := w.auth.Hasher.Hash(context.Background(), passWord)
 	require.NoError(w.t, err)
-	require.NoError(w.t, w.store.SetPassword(context.Background(), a.id, hash, w.clk.Now()))
+	require.NoError(w.t, w.store.SetPassword(context.Background(), a.id, hash, w.clk.Now(), false))
 	a.token, a.refresh, a.session = w.session(a.id, 0)
 	return a
 }
@@ -469,6 +469,113 @@ func TestToken_IdentitiesChanged(t *testing.T) {
 	require.NotContains(t, claimsOf(t, w.granted(a.id, client, "openid", "huginn.call").Access), "identities_changed_at")
 }
 
+// Each way to sign in raises the time when it is added by somebody of whom only the mailbox is proven.
+func TestStore_MailboxOnlyRaisesTheTime(t *testing.T) {
+	w := accounts(t)
+	ctx := context.Background()
+	changed := func(user string) int64 {
+		a, _, err := w.store.Account(ctx, user)
+		require.NoError(t, err)
+		require.NotNil(t, a.IdentitiesChanged)
+		return *a.IdentitiesChanged
+	}
+	for _, mailbox := range []bool{false, true} {
+		for name, add := range map[string]func(user string, now time.Time) bool{
+			"passkey": func(user string, now time.Time) bool {
+				p := domain.Passkey{ID: ids.New("psk"), User: user, Credential: user, Name: "k", Created: now.UnixMilli()}
+				full, err := w.store.AddPasskey(ctx, p, 0, mailbox)
+				require.NoError(t, err)
+				require.False(t, full)
+				require.Zero(t, changed(user), "a refused one raises nothing")
+				ok, err := w.store.AddPasskey(ctx, p, 1, mailbox)
+				require.NoError(t, err)
+				return ok
+			},
+			"totp": func(user string, now time.Time) bool {
+				_, err := w.store.SetTOTP(ctx, user, "begun "+user, now)
+				require.NoError(t, err)
+				ok, err := w.store.ConfirmTOTP(ctx, user, "another", "done "+user, now, mailbox)
+				require.NoError(t, err)
+				require.False(t, ok)
+				require.Zero(t, changed(user), "a refused one raises nothing")
+				ok, err = w.store.ConfirmTOTP(ctx, user, "begun "+user, "done "+user, now, mailbox)
+				require.NoError(t, err)
+				return ok
+			},
+			"password": func(user string, now time.Time) bool {
+				return w.store.SetPassword(ctx, user, "h", now, mailbox) == nil
+			},
+			"address": func(user string, now time.Time) bool {
+				taken, _, err := w.store.User(ctx, w.account().id)
+				require.NoError(t, err)
+				require.Error(t, w.store.ChangeAddress(ctx, user, domain.Address{Shown: taken.Email, Norm: taken.EmailNorm}, now, mailbox))
+				require.Zero(t, changed(user), "a refused one raises nothing")
+				to := strings.ToLower(ids.New("new")) + "@test.invalid"
+				return w.store.ChangeAddress(ctx, user, domain.Address{Shown: to, Norm: to}, now, mailbox) == nil
+			},
+		} {
+			user, bystander := w.account().id, w.account().id
+			w.clk.Add(time.Second)
+			require.True(t, add(user, w.clk.Now()), name)
+			want := int64(0)
+			if mailbox {
+				want = w.clk.Now().UnixMilli()
+			}
+			require.Equal(t, want, changed(user), "%s, mailbox only: %v", name, mailbox)
+			require.Zero(t, changed(bystander), name)
+		}
+	}
+}
+
+type codesOn struct{ txn.Settings }
+
+func (s codesOn) Bool(name string) bool {
+	return name == "heimdall.signin.email_code.enabled" || s.Settings.Bool(name)
+}
+
+// From the mailed code to the claim in the next token.
+func TestToken_AddedAfterAMailedCode(t *testing.T) {
+	w := accounts(t)
+	w.auth.Settings = codesOn{w.auth.Settings}
+	w.auth.Txns.Settings = w.auth.Settings
+	a := w.account()
+	w.exec(`DELETE FROM heimdall_password WHERE user_id = ?`, a.id)
+	post := func(path string, body map[string]any, token string) answer {
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		got := w.post("/heimdall/v1/"+path, token, string(b))
+		out := answer{status: got.status, raw: got.raw}
+		_ = json.Unmarshal([]byte(got.raw), &out.body)
+		require.Less(t, got.status, 300, path+got.raw)
+		return out
+	}
+	start := post("signin/start", map[string]any{"client_id": "cli_draupnir"}, "")
+	of := func(more ...string) map[string]any {
+		out := map[string]any{"transaction": start.text("transaction"), "transaction_secret": start.text("transaction_secret")}
+		for i := 0; i < len(more); i += 2 {
+			out[more[i]] = more[i+1]
+		}
+		return out
+	}
+	post("signin/email-code/send", of("email", a.email), "")
+	var code string
+	for _, m := range w.mails() {
+		if m.Template == mailreq.SignInCode {
+			code = m.Data["code"]
+		}
+	}
+	require.NotEmpty(t, code)
+	require.Equal(t, "ready", post("signin/email-code/verify", of("code", code), "").text("state"))
+	token := post("signin/finish", of(), "").text("access_token")
+	require.EqualValues(t, 0, claimsOf(t, token)["identities_changed_at"], "the sign-in alone raises nothing")
+
+	w.clk.Add(time.Second)
+	raised := float64(w.clk.Now().UnixMilli())
+	post("me/password", map[string]any{"new": passWord}, token)
+	w.clk.Add(time.Second)
+	require.Equal(t, raised, claimsOf(t, w.signIn(a.id))["identities_changed_at"])
+}
+
 // Each way that lets an identity go, and nothing else.
 func TestLastSigninMethod_Identity(t *testing.T) {
 	w := accounts(t)
@@ -494,7 +601,7 @@ func TestLastSigninMethod_Identity(t *testing.T) {
 
 	b := w.person("")
 	id = w.linked(b, p)
-	_, err := w.store.AddPasskey(ctx, domain.Passkey{ID: ids.New("psk"), User: b, Credential: b, Name: "k"}, 10)
+	_, err := w.store.AddPasskey(ctx, domain.Passkey{ID: ids.New("psk"), User: b, Credential: b, Name: "k"}, 10, false)
 	require.NoError(t, err)
 	require.False(t, try(b, id, store.Ways{Password: true}))
 	require.True(t, try(b, id, store.Ways{Passkey: true}))
@@ -575,7 +682,7 @@ func (w *world) filled() (account, []string) {
 	w.exec(`INSERT INTO heimdall_invite (id, tenant_id, email_norm, token_hash, expires_at, created_by, created_at)
 		VALUES (?, ?, ?, 'zeldainvitehash', 9999999999999, 'usr_x', 1)`, "inv_"+a.id, w.stack.Tenant, a.email)
 	_, err := w.store.AddPasskey(ctx, domain.Passkey{ID: ids.New("psk"), User: a.id, Credential: "zeldacredential",
-		PublicKey: "zeldapublickey", Name: "Zelda's laptop"}, 10)
+		PublicKey: "zeldapublickey", Name: "Zelda's laptop"}, 10, false)
 	require.NoError(w.t, err)
 	_, err = w.store.SetTOTP(ctx, a.id, "zeldasealedtotp", w.clk.Now())
 	require.NoError(w.t, err)

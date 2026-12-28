@@ -402,6 +402,11 @@ func (s session) info() Info {
 	return i
 }
 
+// MailboxOnly says that the sign-in proved the mailbox and nothing else: a mailed code, and no time-based one after it.
+func (i Info) MailboxOnly() bool {
+	return slices.Contains(i.AMR, "otp") && !slices.Contains(i.AMR, "mfa")
+}
+
 // Session reads a live session.
 func (m *Manager) Session(ctx context.Context, id string) (Info, bool, error) {
 	var s session
