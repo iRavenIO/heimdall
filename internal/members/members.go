@@ -185,18 +185,19 @@ func (h *Handlers) change(ctx context.Context, actor, user, role string, revoke 
 			return err
 		}
 		now, err := h.Store.RoleOf(ctx, user)
+		if err == nil && now != role {
+			continue
+		}
+		// Before anything that may fail, and when the role cannot be read back: a call repeated finds nothing to tell.
+		h.publish(ctx, actor, user, old, role)
 		if err != nil {
 			return err
-		}
-		if now != role {
-			continue
 		}
 		if lowered {
 			if err := h.Sessions.RevokeUser(ctx, user); err != nil {
 				return err
 			}
 		}
-		h.publish(ctx, actor, user, role)
 		return h.withdrawChosen(ctx, queue.Actor{Kind: credential.User, ID: actor}, revoke)
 	}
 	return errs.New("version_conflict")
@@ -327,6 +328,10 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 	if !found || u.Status != domain.StatusActive {
 		return errs.New("not_found")
 	}
+	before, err := h.Store.RoleOf(ctx, in.User)
+	if err != nil {
+		return err
+	}
 	// Begun, it is finished, whether or not the caller waits.
 	ctx, cancel := sess.Finish(ctx)
 	defer cancel()
@@ -344,16 +349,17 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	role, err := h.Store.RoleOf(ctx, in.User)
+	if err == nil && role != domain.RoleOwner {
+		return errs.New("forbidden")
+	}
+	// As in change.
+	h.publish(ctx, c.User, c.User, domain.RoleOwner, domain.RoleAdmin)
+	h.publish(ctx, c.User, in.User, before, domain.RoleOwner)
 	if err != nil {
 		return err
-	}
-	if role != domain.RoleOwner {
-		return errs.New("forbidden")
 	}
 	if err := h.Sessions.RevokeUser(ctx, c.User); err != nil {
 		return err
 	}
-	h.publish(ctx, c.User, c.User, domain.RoleAdmin)
-	h.publish(ctx, c.User, in.User, domain.RoleOwner)
 	return httpx.NoContent(w)
 }

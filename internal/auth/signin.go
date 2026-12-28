@@ -555,9 +555,14 @@ func (h *Handlers) byCode(ctx context.Context, entry emailCode) (string, bool, e
 		if invited {
 			n.Invite = invite.ID
 		}
+		// Begun, it is finished: an account that is there is announced, also when the caller goes away.
+		done, cancel := sess.Finish(ctx)
+		defer cancel()
+		ctx = done
 		if made, err = h.Users.CreateUser(ctx, n, h.Clock.Now()); err != nil || !made {
 			return "", false, err
 		}
+		h.announce(ctx, u, invite, invited)
 	}
 	if u.Status != domain.StatusActive {
 		return "", false, nil
@@ -577,9 +582,6 @@ func (h *Handlers) byCode(ctx context.Context, entry emailCode) (string, bool, e
 				logx.Event(ctx, "mail_record.not_written", logx.ID(u.ID))
 			}
 		}
-	}
-	if made {
-		h.announce(ctx, u, invite, invited)
 	}
 	return u.ID, claimed, nil
 }

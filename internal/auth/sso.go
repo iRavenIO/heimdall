@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/txn"
@@ -314,6 +315,17 @@ type outsider struct {
 	made, claimed bool
 }
 
+// joined tells that an identity of a provider was joined to an account that was there, by its verified address. It does not
+// fail its caller, and names neither the address nor the subject.
+func (h *Handlers) joined(ctx context.Context, user, role string, i domain.Identity) {
+	// Another may have the identity since a moment ago. Then nothing was joined. What cannot be read is told: an event too many
+	// does less harm than one that is missing.
+	if holder, held, err := h.Outside.UserByIdentity(ctx, i.Provider, i.Subject); err == nil && (!held || holder.ID != user) {
+		return
+	}
+	h.publish(ctx, "odin.heimdall.identity.joined", user, map[string]any{"user": user, "provider": i.Provider, "role": role})
+}
+
 // byProvider finds or makes the user of a person, by four rules, in the order below. The provider
 // and its subject say who the person is; the address alone never does.
 func (h *Handlers) byProvider(ctx context.Context, p domain.ProviderRecord, person sso.Person) (outsider, error) {
@@ -336,6 +348,9 @@ func (h *Handlers) byProvider(ctx context.Context, p domain.ProviderRecord, pers
 	if bad != nil {
 		return out, errs.New("registration_closed")
 	}
+	// Begun, it is finished: what is written from here on is announced, also when the caller goes away.
+	ctx, cancel := sess.Finish(ctx)
+	defer cancel()
 	identity := domain.Identity{ID: ids.New(domain.PrefixIdentity), Provider: p.ID, Subject: person.Subject}
 	u, found, err := h.Users.UserByAddress(ctx, address.Norm)
 	if err != nil {
@@ -367,6 +382,7 @@ func (h *Handlers) byProvider(ctx context.Context, p domain.ProviderRecord, pers
 		if err := h.Outside.AddIdentity(ctx, u.ID, identity, h.Clock.Now()); err != nil {
 			return out, err
 		}
+		h.joined(ctx, u.ID, role, identity)
 		h.changed(ctx, u.ID, "identity_added")
 		return out, nil
 	}

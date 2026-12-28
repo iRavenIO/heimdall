@@ -476,6 +476,35 @@ func TestSSO_UnverifiedAccountIsClaimed(t *testing.T) {
 	require.Equal(t, u.ID, o.users.Identities[p.ID+" subject-1"])
 }
 
+const joined = "odin.heimdall.identity.joined"
+
+// An identity that is joined to an account by its address is told once. A new account and an identity that is known tell
+// nothing.
+func TestSSO_JoinedIsTold(t *testing.T) {
+	for _, role := range []string{"", "admin"} {
+		o := outsideFixture(t)
+		p := o.provider(sso.OIDC)
+		u := o.person(t, domain.StatusActive, true)
+		if role != "" {
+			o.users.Members[u.ID] = role
+		}
+		o.issuer.Claims["email"] = u.Email
+		for range 2 {
+			o.signedIn(t, p)
+		}
+		sent := o.queue.Sent(joined)
+		require.Len(t, sent, 1)
+		require.JSONEq(t, `{"user":"`+u.ID+`","provider":"`+p.ID+`","role":"`+role+`"}`, string(sent[0].Data))
+	}
+	o := outsideFixture(t)
+	p := o.provider(sso.OIDC)
+	for range 2 {
+		o.signedIn(t, p)
+	}
+	require.Len(t, o.queue.Sent("odin.heimdall.user.created"), 1)
+	require.Empty(t, o.queue.Sent(joined))
+}
+
 func TestSSO_SuspendedAndDeleted(t *testing.T) {
 	for _, status := range []string{"suspended", "deleted"} {
 		o := outsideFixture(t)

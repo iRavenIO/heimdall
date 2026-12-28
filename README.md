@@ -39,6 +39,28 @@ The program has three services, `auth`, `members` and `keys`; each is started on
 
 The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes no file.
 
+## Events
+
+Heimdall publishes these on the queue, for other products and for the audit log. They hold ids and roles, never an address or a name. An event can come twice.
+
+| Subject | When | Data |
+|---|---|---|
+| `odin.heimdall.user.created`, `.deleted` | an account is made or deleted; the first owner is told by the two events of a role alone | `user` |
+| `odin.heimdall.user.updated` | the name, status, groups or attributes of a user change | `user`, `fields` |
+| `odin.heimdall.user.signed_in` | a session is made | `user`, `session`, `client`, `amr` |
+| `odin.heimdall.signin.failed` | a password is wrong | `reason`, and `user` when known |
+| `odin.heimdall.session.revoked` | sessions of a user end | `user`, `sessions` |
+| `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by` |
+| `odin.heimdall.member.role_changed` | the same, and a role that goes with a deleted account | `user`, `before`, `after`; the empty text is no role |
+| `odin.heimdall.identity.joined` | the first sign-in with a provider joins an account that was there, by its verified address | `user`, `provider`, and `role`, empty for one who is no member |
+| `odin.heimdall.group.deleted` | a group is removed | `group` |
+| `odin.heimdall.key.created`, `.revoked` | a key is made or revoked | `key`, `by`, and `client` when it has one |
+| `odin.heimdall.key_client.created`, `.removed` | a [key client](internal/keys/README.md#key-clients) is made or removed | `client`, `by` |
+| `odin.heimdall.config.changed` | a provider or an application changes | `kind`, `id`; `by`, unless the file of the deployment did it; `scopes` and `own_app` when they change |
+| `odin.heimdall.token.attrs_dropped` | a token is too long for the attributes | `user` |
+
+An identity that a signed-in user adds to their own account is not told as joined.
+
 ## Test
 
 ```sh

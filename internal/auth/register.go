@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/iRavenIO/heimdall/internal/account"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/store"
@@ -187,6 +188,7 @@ func (h *Handlers) makeAccount(ctx context.Context, reg registration) (bool, err
 func (h *Handlers) announce(ctx context.Context, u domain.User, invite domain.Invite, invited bool) {
 	h.publish(ctx, "odin.heimdall.user.created", u.ID, map[string]any{"user": u.ID})
 	if invited && invite.Role != "" && invite.Role != "owner" {
+		account.RoleChanged(ctx, h.Queue, actor(invite.CreatedBy), u.ID, "", invite.Role)
 		h.publish(ctx, "odin.heimdall.member.changed", invite.CreatedBy,
 			map[string]any{"user": u.ID, "role": invite.Role, "by": invite.CreatedBy})
 	}

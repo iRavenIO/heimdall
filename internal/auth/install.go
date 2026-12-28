@@ -8,7 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/iRavenIO/heimdall/internal/account"
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/throttle"
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/httpx"
@@ -77,6 +79,8 @@ func (h *Handlers) firstOwner(w http.ResponseWriter, r *http.Request) error {
 	}
 	u := domain.User{ID: ids.New(domain.PrefixUser), Email: address.Shown, EmailNorm: address.Norm, DisplayName: name,
 		Status: domain.StatusActive, Verified: true}
+	ctx, cancel := sess.Finish(ctx)
+	defer cancel()
 	made, err := h.Users.CreateOwner(ctx, u, hash, h.Clock.Now())
 	if err != nil {
 		return err
@@ -96,6 +100,7 @@ func (h *Handlers) firstOwner(w http.ResponseWriter, r *http.Request) error {
 		logx.Event(ctx, "mail_record.not_written", logx.ErrorKind("cache"))
 	}
 	h.Sessions.Published().Refresh(ctx, u.ID)
+	account.RoleChanged(ctx, h.Queue, actor(u.ID), u.ID, "", domain.RoleOwner)
 	h.memberChanged(ctx, u.ID, domain.RoleOwner, u.ID)
 	w.Header().Set("Cache-Control", "no-store")
 	return httpx.JSON(w, http.StatusCreated, map[string]string{"user": u.ID})

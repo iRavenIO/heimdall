@@ -49,9 +49,10 @@ import (
 )
 
 const (
-	setupCode = "ABCD-EFGH-JKLM-NPQR-STUV"
-	password  = "a long enough password 1"
-	changed   = "odin.heimdall.member.changed"
+	setupCode   = "ABCD-EFGH-JKLM-NPQR-STUV"
+	password    = "a long enough password 1"
+	changed     = "odin.heimdall.member.changed"
+	roleChanged = "odin.heimdall.member.role_changed"
 )
 
 type values struct{ mail, names, rights, given atomic.Value }
@@ -376,6 +377,8 @@ func TestFirstOwner_Once(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found, "the mail record")
 	require.Equal(t, []map[string]string{{"user": owner, "role": "owner", "by": owner}}, w.messages(changed))
+	require.Equal(t, []map[string]string{{"user": owner, "before": "", "after": "owner"}}, w.messages(roleChanged))
+	require.Equal(t, owner, w.queue.Sent(roleChanged)[0].Actor.ID)
 
 	// Forever, whatever the code and whatever the state of the installation.
 	for i, state := range []string{"fresh", "setup", "installed"} {
@@ -546,6 +549,34 @@ func TestRoles_EveryCell(t *testing.T) {
 	}
 }
 
+// Each change of a role is told once, with the role before and after it.
+func TestRoleChanged_Event(t *testing.T) {
+	w := newWorld(t)
+	owner, user := w.person("owner"), w.person("")
+	at := w.signIn(owner)
+	for _, role := range []string{"admin", "admin", "developer"} {
+		require.Equal(t, 200, w.call("PUT", membersPath+"/"+user, at, `{"role":"`+role+`"}`).status)
+	}
+	w.clk.Add(6 * time.Second) // a sign-in after the sessions of the higher role were ended
+	w.refused(w.call("PUT", membersPath+"/"+user, w.signIn(user), `{"role":"admin"}`), 403, "forbidden")
+	for range 2 {
+		require.Equal(t, 204, w.call("DELETE", membersPath+"/"+user, at, "").status)
+	}
+	require.Equal(t, []map[string]string{{"user": user, "before": "", "after": "admin"}, {"user": user, "before": "admin", "after": "developer"},
+		{"user": user, "before": "developer", "after": ""}}, w.messages(roleChanged))
+	for _, sent := range w.queue.Sent(roleChanged) {
+		require.Equal(t, owner, sent.Actor.ID)
+	}
+
+	// A role that goes with its account is lost too, and an account without one loses none.
+	member, plain := w.person("admin"), w.person("")
+	for _, gone := range []string{member, plain} {
+		require.Equal(t, 204, w.call("DELETE", usersPath+"/"+gone, at, "").status)
+	}
+	require.Equal(t, map[string]string{"user": member, "before": "admin", "after": ""}, w.messages(roleChanged)[3])
+	require.Len(t, w.messages(roleChanged), 4)
+}
+
 func TestAdminCannotTouchOwner(t *testing.T) {
 	w := newWorld(t)
 	owner, admin := w.person("owner"), w.person("admin")
@@ -658,6 +689,8 @@ func TestTransfer_NeedsFreshSignin(t *testing.T) {
 	require.Equal(t, 401, w.call("GET", membersPath, at, "").status, "the former owner's role is lowered")
 	require.Equal(t, []map[string]string{{"user": owner, "role": "admin", "by": owner},
 		{"user": next, "role": "owner", "by": owner}}, w.messages(changed))
+	require.Equal(t, []map[string]string{{"user": owner, "before": "owner", "after": "admin"},
+		{"user": next, "before": "", "after": "owner"}}, w.messages(roleChanged))
 }
 
 func TestTransfer_AlwaysOneOwner(t *testing.T) {

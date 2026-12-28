@@ -1,7 +1,9 @@
 package auth_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/totp"
@@ -181,6 +184,28 @@ func withCodes(t *testing.T) *fixture {
 	f := build(t)
 	f.flags.set(emailCodes, true)
 	return f
+}
+
+// noVerify are users whose address cannot be marked as verified.
+type noVerify struct{ auth.Users }
+
+func (noVerify) VerifyAddress(context.Context, string, string, time.Time) error {
+	return errors.New("the database is away")
+}
+
+// The account is there with the role of its invitation, and a step after that fails. The role is told all the same: the next
+// sign-in finds the account and has nothing to tell.
+func TestEmailCode_InvitedRoleIsTold(t *testing.T) {
+	f := withCodes(t)
+	f.flags.set("heimdall.registration.policy", "invite")
+	f.invite("i@test.invalid", "developer")
+	id := f.start(t)
+	f.sendCode(t, id, "i@test.invalid")
+	f.h.Users = noVerify{f.h.Users}
+	require.NotEqual(t, 200, f.verify(t, id, f.code(t)).status)
+	u, made := f.byAddress("i@test.invalid")
+	require.True(t, made)
+	f.roleGiven(t, u.ID, "developer")
 }
 
 func TestEmailCode_Once_Expires_ReplacedByNew(t *testing.T) {
