@@ -35,7 +35,7 @@ func TestWithin_SilentStore(t *testing.T) {
 	for name, call := range map[string]func(context.Context, store.Store) error{
 		"read": func(ctx context.Context, s store.Store) error { _, _, err := s.Account(ctx, "usr_a"); return err },
 		"write": func(ctx context.Context, s store.Store) error {
-			return s.SetPassword(ctx, "usr_a", "h", time.Now())
+			return s.SetPassword(ctx, "usr_a", "h", time.Now(), false)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

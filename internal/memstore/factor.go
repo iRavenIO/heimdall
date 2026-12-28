@@ -40,7 +40,7 @@ func (u *Users) PasskeyByCredential(_ context.Context, credential string) (domai
 }
 
 // AddPasskey is as store.Store has it.
-func (u *Users) AddPasskey(_ context.Context, p domain.Passkey, most int) (bool, error) {
+func (u *Users) AddPasskey(_ context.Context, p domain.Passkey, most int, mailbox bool) (bool, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	held := 0
@@ -56,6 +56,7 @@ func (u *Users) AddPasskey(_ context.Context, p domain.Passkey, most int) (bool,
 		return false, nil
 	}
 	u.Keys[p.ID] = p
+	u.raise(p.User, mailbox)
 	return true, nil
 }
 
@@ -107,13 +108,14 @@ func (u *Users) SetTOTP(_ context.Context, user, sealed string, _ time.Time) (bo
 }
 
 // ConfirmTOTP is as store.Store has it.
-func (u *Users) ConfirmTOTP(_ context.Context, user, old, sealed string, _ time.Time) (bool, error) {
+func (u *Users) ConfirmTOTP(_ context.Context, user, old, sealed string, _ time.Time, mailbox bool) (bool, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.Facts.TOTP[user] || u.Seals[user] != old {
 		return false, nil
 	}
 	u.Seals[user], u.Facts.TOTP[user] = sealed, true
+	u.raise(user, mailbox)
 	return true, nil
 }
 

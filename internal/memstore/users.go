@@ -25,6 +25,8 @@ type Users struct {
 	Identities map[string]string
 	// Accounts, when set, gets the account of every user that is made, so that a session can be made for it.
 	Accounts *Store
+	// Raised counts how often the time of store.signinChanged rose for a user.
+	Raised map[string]int
 }
 
 // Invite is a row of heimdall_invite.
@@ -40,7 +42,13 @@ func NewUsers(accounts *Store) *Users {
 	return &Users{Facts: NewFacts(), Hashes: map[string]string{}, Invites: map[string]*Invite{},
 		Members: map[string]string{}, Accounts: accounts,
 		Keys: map[string]domain.Passkey{}, Seals: map[string]string{}, Owned: map[string][]domain.UserKey{},
-		Outside: map[string]domain.ProviderRecord{}, Identities: map[string]string{}}
+		Outside: map[string]domain.ProviderRecord{}, Identities: map[string]string{}, Raised: map[string]int{}}
+}
+
+func (u *Users) raise(user string, mailbox bool) {
+	if mailbox {
+		u.Raised[user]++
+	}
 }
 
 func (u *Users) byAddress(norm string) (domain.User, bool) {
@@ -69,14 +77,15 @@ func (u *Users) PasswordHash(_ context.Context, user string) (string, error) {
 
 // ResetPassword is as store.Store has it.
 func (u *Users) ResetPassword(ctx context.Context, user, hash string, now time.Time) error {
-	return u.SetPassword(ctx, user, hash, now)
+	return u.SetPassword(ctx, user, hash, now, true)
 }
 
 // SetPassword is as store.Store has it.
-func (u *Users) SetPassword(_ context.Context, user, hash string, _ time.Time) error {
+func (u *Users) SetPassword(_ context.Context, user, hash string, _ time.Time, mailbox bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.Hashes[user] = hash
+	u.raise(user, mailbox)
 	return nil
 }
 
@@ -153,7 +162,7 @@ func (u *Users) VerifyAddress(_ context.Context, id, norm string, _ time.Time) e
 }
 
 // ChangeAddress is as store.Store has it.
-func (u *Users) ChangeAddress(_ context.Context, id string, a domain.Address, _ time.Time) error {
+func (u *Users) ChangeAddress(_ context.Context, id string, a domain.Address, _ time.Time, mailbox bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if other, taken := u.byAddress(a.Norm); taken && other.ID != id {
@@ -162,6 +171,7 @@ func (u *Users) ChangeAddress(_ context.Context, id string, a domain.Address, _ 
 	user := u.Facts.Users[id]
 	user.Email, user.EmailNorm, user.Verified = a.Shown, a.Norm, true
 	u.Facts.Users[id] = user
+	u.raise(id, mailbox)
 	return nil
 }
 

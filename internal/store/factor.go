@@ -45,13 +45,14 @@ func (s Store) PasskeyByCredential(ctx context.Context, credential string) (doma
 }
 
 // AddPasskey writes a passkey, unless the user has most already, is not active or the credential is known.
-func (s Store) AddPasskey(ctx context.Context, p domain.Passkey, most int) (bool, error) {
-	_, err := s.DB.Exec(ctx, rq.Stmt{
+// mailbox is as in addedBy.
+func (s Store) AddPasskey(ctx context.Context, p domain.Passkey, most int, mailbox bool) (bool, error) {
+	_, err := s.DB.Exec(ctx, addedBy(mailbox, p.User, p.Created, `SELECT 1 FROM heimdall_passkey WHERE id = ?`, p.ID, rq.Stmt{
 		SQL: `INSERT INTO heimdall_passkey (id, tenant_id, user_id, credential_id, public_key, sign_count, name, created_at)
 			SELECT ?, ?, id, ?, ?, ?, ?, ? FROM heimdall_user WHERE id = ? AND status = 'active'
 			AND (SELECT COUNT(*) FROM heimdall_passkey WHERE user_id = ?) < ? ON CONFLICT DO NOTHING`,
 		Args: []any{p.ID, s.Tenant, p.Credential, p.PublicKey, int64(p.SignCount), p.Name, p.Created, p.User, p.User, most},
-	})
+	})...)
 	if err != nil {
 		return false, err
 	}
@@ -59,8 +60,8 @@ func (s Store) AddPasskey(ctx context.Context, p domain.Passkey, most int) (bool
 	return found, err
 }
 
-func (s Store) changed(ctx context.Context, stmt rq.Stmt) (bool, error) {
-	res, err := s.DB.Exec(ctx, stmt)
+func (s Store) changed(ctx context.Context, stmts ...rq.Stmt) (bool, error) {
+	res, err := s.DB.Exec(ctx, stmts...)
 	if err != nil {
 		return false, err
 	}
@@ -138,12 +139,14 @@ func (s Store) SetTOTP(ctx context.Context, user, sealed string, now time.Time) 
 }
 
 // ConfirmTOTP confirms the secret that is still the one given, and writes its recovery codes with it.
-func (s Store) ConfirmTOTP(ctx context.Context, user, old, sealed string, now time.Time) (bool, error) {
-	return s.changed(ctx, rq.Stmt{
-		SQL: `UPDATE heimdall_totp SET secret_sealed = ?, confirmed_at = ?
+// mailbox is as in addedBy.
+func (s Store) ConfirmTOTP(ctx context.Context, user, old, sealed string, now time.Time, mailbox bool) (bool, error) {
+	return s.changed(ctx, addedBy(mailbox, user, now.UnixMilli(),
+		`SELECT 1 FROM heimdall_totp WHERE secret_sealed = ? AND confirmed_at IS NOT NULL`, sealed, rq.Stmt{
+			SQL: `UPDATE heimdall_totp SET secret_sealed = ?, confirmed_at = ?
 			WHERE user_id = ? AND secret_sealed = ? AND confirmed_at IS NULL`,
-		Args: []any{sealed, now.UnixMilli(), user, old},
-	})
+			Args: []any{sealed, now.UnixMilli(), user, old},
+		})...)
 }
 
 // SwapTOTP replaces a confirmed value only while it is the one given, so that a recovery code is used once.

@@ -35,7 +35,7 @@ type Users interface {
 	User(ctx context.Context, id string) (domain.User, bool, error)
 	UserByAddress(ctx context.Context, norm string) (domain.User, bool, error)
 	PasswordHash(ctx context.Context, user string) (string, error)
-	SetPassword(ctx context.Context, user, hash string, now time.Time) error
+	SetPassword(ctx context.Context, user, hash string, now time.Time, mailbox bool) error
 	ResetPassword(ctx context.Context, user, hash string, now time.Time) error
 	Rehash(ctx context.Context, user, old, hash string, now time.Time) error
 	CreateUser(ctx context.Context, n store.NewUser, now time.Time) (bool, error)
@@ -43,7 +43,7 @@ type Users interface {
 	Owner(ctx context.Context) (string, bool, error)
 	UnusedInvite(ctx context.Context, tokenHash, norm string, now time.Time) (domain.Invite, bool, error)
 	VerifyAddress(ctx context.Context, user, norm string, now time.Time) error
-	ChangeAddress(ctx context.Context, user string, a domain.Address, now time.Time) error
+	ChangeAddress(ctx context.Context, user string, a domain.Address, now time.Time, mailbox bool) error
 	Providers(ctx context.Context) ([]domain.Provider, error)
 }
 
@@ -306,7 +306,7 @@ func (h *Handlers) verify(w http.ResponseWriter, r *http.Request) error {
 	case txn.PurposeChange:
 		old := u.Email
 		a := domain.Address{Shown: v.Address, Norm: v.AddressNorm}
-		if err := h.Users.ChangeAddress(ctx, u.ID, a, h.Clock.Now()); err != nil {
+		if err := h.Users.ChangeAddress(ctx, u.ID, a, h.Clock.Now(), !v.Proven); err != nil {
 			return err
 		}
 		u.Email, u.EmailNorm = a.Shown, a.Norm
