@@ -789,7 +789,7 @@ paths:
           description: A page of keys.
           content:
             application/json:
-              schema: { type: object, properties: { keys: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } } }, next_cursor: { type: [string, "null"] } } }
+              schema: { type: object, properties: { keys: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } } }, next_cursor: { type: [string, "null"] } } }
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -808,18 +808,59 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [name, scopes], properties: { name: { type: string }, scopes: { type: array, minItems: 1, items: { type: string } }, expires_at: { type: string, format: date-time } } }
+            schema: { type: object, additionalProperties: false, required: [name, scopes], properties: { name: { type: string }, scopes: { type: array, minItems: 1, items: { type: string } }, expires_at: { type: string, format: date-time }, client: { type: object, additionalProperties: false, minProperties: 1, maxProperties: 1, description: "The key client the key belongs to for life: a new one by name, or one that is there by id. A key that joins one reaches everything that belongs to it in every service, so only an owner or an administrator may give an id. A name that is taken is refused.", properties: { id: { type: string }, name: { type: string, maxLength: 100 } } } } }
       responses:
         "201":
           description: The key, with its string this once.
           content:
             application/json:
-              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } }
+              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } }
         "400":
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/key-clients:
+    get:
+      operationId: listKeyClients
+      summary: What installation keys belong to, by name, each with the number of its keys that work. These are no clients that sign people in. A signed-in member with heimdall.keys.read.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: The key clients.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [key_clients], properties: { key_clients: { type: array, items: { $ref: "#/components/schemas/KeyClient" } } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/key-clients/{id}:
+    delete:
+      operationId: removeKeyClient
+      summary: Remove a key client that has no key that works. Its id is never used again. An owner or an administrator.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: It is removed, now or before.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
@@ -837,7 +878,7 @@ paths:
           description: The key.
           content:
             application/json:
-              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
+              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1632,7 +1673,7 @@ paths:
           description: All that are not revoked.
           content:
             application/json:
-              schema: { type: object, properties: { keys: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } } }, next_cursor: { type: [string, "null"] } } }
+              schema: { type: object, properties: { keys: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } } }, next_cursor: { type: [string, "null"] } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1655,7 +1696,7 @@ paths:
           description: The key, with its secret once.
           content:
             application/json:
-              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } }
+              schema: { type: object, properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] }, secret: { type: string } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2320,7 +2361,8 @@ components:
     User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, passkeys, providers, totp], properties: { password: { type: boolean }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
-    Key: { type: object, additionalProperties: false, required: [id, name, hint, owner_user, scopes, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
+    KeyClient: { type: object, additionalProperties: false, required: [id, name, created_by, created_at, live_keys], properties: { id: { type: string }, name: { type: string }, created_by: { type: string }, created_at: { type: string }, live_keys: { type: integer } } }
+    Key: { type: object, additionalProperties: false, required: [id, name, hint, owner_user, client, scopes, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
     Redirect:
       type: object
       required: [redirect_to]

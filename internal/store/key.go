@@ -11,6 +11,7 @@ import (
 // Key is a row of heimdall_key without the hash of its string.
 type Key struct {
 	ID, Name, Hint, Owner, CreatedBy, LastUsedOn string
+	Client                                       string // the key client, empty for none
 	Scopes                                       []string
 	CreatedAt                                    time.Time
 	ExpiresAt, RevokedAt                         time.Time // zero when not set
@@ -22,6 +23,7 @@ type LiveKey struct {
 	Scopes, Groups  []string
 	ExpiresAt       time.Time
 	CreatedBy       string
+	Client          string
 }
 
 // The actor of a write holds, at that moment, one of the roles given. Arguments: the actor, the roles as JSON.
@@ -48,9 +50,10 @@ func moment(ms int64) time.Time {
 }
 
 // CreateKey keeps a new installation key, only while the actor holds one of the roles and fewer than most
-// installation keys are not revoked. Both conditions are part of the statement, so that two writes at once cannot pass them. It
-// reports whether the row is there.
-func (s Store) CreateKey(ctx context.Context, actor string, roles []string, k Key, hash string, most int) (bool, error) {
+// installation keys are not revoked. Both conditions are part of the statement, so that two writes at once cannot pass them. A
+// key of a client is kept only while the client is there; with newClient, the name of one to make with it, both rows are kept or
+// none. It reports whether the row is there.
+func (s Store) CreateKey(ctx context.Context, actor string, roles []string, k Key, hash, newClient string, most int) (bool, error) {
 	may, err := json.Marshal(roles)
 	if err != nil {
 		return false, err
@@ -59,13 +62,25 @@ func (s Store) CreateKey(ctx context.Context, actor string, roles []string, k Ke
 	if err != nil {
 		return false, err
 	}
-	if _, err := s.DB.Exec(ctx, rq.Stmt{
-		SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, expires_at, created_by, created_at)
-			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM heimdall_key WHERE revoked_at IS NULL AND owner_user IS NULL) < ?
+	const room = `(SELECT COUNT(*) FROM heimdall_key WHERE revoked_at IS NULL AND owner_user IS NULL) < ?`
+	var stmts []rq.Stmt
+	if newClient != "" {
+		stmts = append(stmts, rq.Stmt{
+			SQL: `INSERT INTO heimdall_key_client (id, tenant_id, name, created_by, created_at)
+				SELECT ?, ?, ?, ?, ? WHERE ` + room + ` AND (SELECT COUNT(*) FROM heimdall_key_client WHERE removed_at IS NULL) < ?
+				AND ` + holdsRole + ` ON CONFLICT DO NOTHING`,
+			Args: []any{k.Client, s.Tenant, newClient, k.CreatedBy, k.CreatedAt.UnixMilli(), most, most, actor, string(may)},
+		})
+	}
+	stmts = append(stmts, rq.Stmt{
+		SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, expires_at, created_by, created_at, client_id)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '') WHERE ` + room + `
+			AND (? = '' OR EXISTS (SELECT 1 FROM heimdall_key_client WHERE id = ? AND removed_at IS NULL))
 			AND ` + holdsRole + ` ON CONFLICT DO NOTHING`,
 		Args: []any{k.ID, s.Tenant, k.Name, hash, k.Hint, string(scopes), millis(k.ExpiresAt), k.CreatedBy,
-			k.CreatedAt.UnixMilli(), most, actor, string(may)},
-	}); err != nil {
+			k.CreatedAt.UnixMilli(), k.Client, most, k.Client, k.Client, actor, string(may)},
+	})
+	if _, err := s.DB.Exec(ctx, stmts...); err != nil {
 		return false, err
 	}
 	_, _, found, err := s.Key(ctx, k.ID)
@@ -110,7 +125,7 @@ func (s Store) Keys(ctx context.Context, users bool, after After, limit int) ([]
 func (s Store) keys(ctx context.Context, rest string, args ...any) ([]Key, []string, error) {
 	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{
 		SQL: `SELECT id, name, hash, hint, COALESCE(owner_user, ''), scopes, COALESCE(expires_at, 0), created_by,
-			created_at, COALESCE(revoked_at, 0), COALESCE(last_used_on, '') FROM heimdall_key ` + rest, Args: args,
+			created_at, COALESCE(revoked_at, 0), COALESCE(last_used_on, ''), COALESCE(client_id, '') FROM heimdall_key ` + rest, Args: args,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -126,7 +141,7 @@ func (s Store) keys(ctx context.Context, rest string, args ...any) ([]Key, []str
 			expires, created, revoked int64
 		)
 		if err := rows.Scan(&k.ID, &k.Name, &hash, &k.Hint, &k.Owner, &scopes, &expires, &k.CreatedBy, &created,
-			&revoked, &k.LastUsedOn); err != nil {
+			&revoked, &k.LastUsedOn, &k.Client); err != nil {
 			return nil, nil, err
 		}
 		if err := json.Unmarshal([]byte(scopes), &k.Scopes); err != nil {
@@ -152,7 +167,7 @@ func (s Store) LiveKey(ctx context.Context, hash string, now time.Time) (bool, e
 func (s Store) live(ctx context.Context, more string, args ...any) ([]LiveKey, error) {
 	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{
 		SQL: `SELECT k.id, k.hash, COALESCE(k.owner_user, ''), k.scopes, COALESCE(k.expires_at, 0),
-			(SELECT json_group_array(group_id) FROM heimdall_group_member g WHERE g.user_id = k.owner_user), k.created_by
+			(SELECT json_group_array(group_id) FROM heimdall_group_member g WHERE g.user_id = k.owner_user), k.created_by, COALESCE(k.client_id, '')
 			FROM heimdall_key k WHERE ` + live + more, Args: args,
 	})
 	if err != nil {
@@ -165,7 +180,7 @@ func (s Store) live(ctx context.Context, more string, args ...any) ([]LiveKey, e
 			scopes, groups string
 			expires        int64
 		)
-		if err := rows.Scan(&k.ID, &k.Hash, &k.Owner, &scopes, &expires, &groups, &k.CreatedBy); err != nil {
+		if err := rows.Scan(&k.ID, &k.Hash, &k.Owner, &scopes, &expires, &groups, &k.CreatedBy, &k.Client); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(scopes), &k.Scopes); err != nil {

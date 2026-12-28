@@ -398,7 +398,7 @@ func TestFailure_CacheEmptied(t *testing.T) {
 	user := read(t, r.db, "SELECT id FROM heimdall_user")[0]
 	hash := hex.EncodeToString(make([]byte, 31)) + "ab"
 	made, err := store.Store{DB: r.db, Tenant: r.stack.Tenant}.CreateKey(ctx, user, []string{"owner"}, store.Key{ID: ids.New("key"),
-		Name: "K", Hint: "abcd", Scopes: []string{}, CreatedBy: user, CreatedAt: time.Now()}, hash, 10)
+		Name: "K", Hint: "abcd", Scopes: []string{}, CreatedBy: user, CreatedAt: time.Now()}, hash, "", 10)
 	require.NoError(t, err)
 	require.True(t, made)
 

@@ -43,6 +43,7 @@ type keyBody struct {
 	Name       string   `json:"name"`
 	Hint       string   `json:"hint"`
 	Owner      *string  `json:"owner_user"`
+	Client     *string  `json:"client"` // the key client
 	Scopes     []string `json:"scopes"`
 	ExpiresAt  *string  `json:"expires_at"`
 	CreatedBy  string   `json:"created_by"`
@@ -68,7 +69,7 @@ func when(t time.Time) *string {
 }
 
 func body(k store.Key) keyBody {
-	return keyBody{ID: k.ID, Name: k.Name, Hint: k.Hint, Owner: text(k.Owner), Scopes: k.Scopes, ExpiresAt: when(k.ExpiresAt),
+	return keyBody{ID: k.ID, Name: k.Name, Hint: k.Hint, Owner: text(k.Owner), Client: text(k.Client), Scopes: k.Scopes, ExpiresAt: when(k.ExpiresAt),
 		CreatedBy: k.CreatedBy, CreatedAt: k.CreatedAt.Format(stamp), RevokedAt: when(k.RevokedAt), LastUsedOn: text(k.LastUsedOn)}
 }
 
@@ -137,6 +138,12 @@ func (h *Handlers) one(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusOK, body(k))
 }
 
+// nameOf trims the name a person gives and reports whether it may stand.
+func nameOf(s string) (string, bool) {
+	name := strings.TrimSpace(s)
+	return name, name != "" && utf8.ValidString(name) && utf8.RuneCountInString(name) <= maxName && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
 // newKey makes the string of the key with this id.
 func newKey(id string) (raw, hash, hint string) {
 	b := make([]byte, 32)
@@ -169,6 +176,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		Name      string   `json:"name"`
 		Scopes    []string `json:"scopes"`
 		ExpiresAt *string  `json:"expires_at"`
+		Client    *named   `json:"client"`
 	}
 	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
 		return errs.New("invalid_request")
@@ -176,8 +184,8 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in, maxBody); err != nil {
 		return err
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
+	name, ok := nameOf(in.Name)
+	if !ok {
 		return httpx.Invalid("name")
 	}
 	if len(in.Scopes) == 0 {
@@ -189,6 +197,15 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	client, newClient, err := in.Client.read()
+	if err != nil {
+		return err
+	}
+	if client != "" {
+		may = joiners(may)
+	} else if newClient != "" {
+		client = ids.New(domain.PrefixKeyClient)
+	}
 	now := h.Clock.Now()
 	var expires time.Time
 	if in.ExpiresAt != nil {
@@ -197,12 +214,14 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		}
 		expires = time.UnixMilli(expires.UnixMilli()).UTC()
 	}
-	ctx := r.Context()
+	// Begun, it is finished: a key that is there is announced, also when the caller goes away.
+	ctx, cancel := sess.Finish(r.Context())
+	defer cancel()
 	id := ids.New(prefix)
 	raw, hash, hint := newKey(id)
-	k := store.Key{ID: id, Name: name, Hint: hint, Scopes: scopes, CreatedBy: c.User,
+	k := store.Key{ID: id, Name: name, Hint: hint, Client: client, Scopes: scopes, CreatedBy: c.User,
 		CreatedAt: time.UnixMilli(now.UnixMilli()).UTC(), ExpiresAt: expires}
-	made, err := h.Store.CreateKey(ctx, c.User, may, k, hash, mostKey)
+	made, err := h.Store.CreateKey(ctx, c.User, may, k, hash, newClient, mostKey)
 	if err != nil {
 		return err
 	}
@@ -215,14 +234,20 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		if !slices.Contains(may, role) {
 			return errs.New("forbidden")
 		}
+		if err := h.clientRefused(ctx, client, newClient, now); err != nil {
+			return err
+		}
 		return errs.New("invalid_request", map[string]any{"field": "keys", "limit": strconv.Itoa(mostKey)})
 	}
 	// The row stands. A record that is not written now is written by the upkeep within a minute.
 	if err := h.publishRecord(ctx, store.LiveKey{ID: id, Hash: hash, Scopes: scopes, ExpiresAt: expires,
-		CreatedBy: c.User}, now); err != nil {
+		CreatedBy: c.User, Client: client}, now); err != nil {
 		logx.Event(ctx, "key_record.not_written", logx.ID(id))
 	}
-	h.announce(ctx, "odin.heimdall.key.created", c.User, id)
+	if newClient != "" {
+		h.announce(ctx, "odin.heimdall.key_client.created", c.User, "", client)
+	}
+	h.announce(ctx, "odin.heimdall.key.created", c.User, id, client)
 	out := body(k)
 	out.Secret = raw
 	w.Header().Set("Cache-Control", "no-store")
@@ -270,7 +295,7 @@ func (h *Handlers) Revoke(ctx context.Context, actor, id string) error {
 	if err := h.withdraw(ctx, id, hash); err != nil {
 		return err
 	}
-	h.announce(ctx, "odin.heimdall.key.revoked", actor, id)
+	h.announce(ctx, "odin.heimdall.key.revoked", actor, id, k.Client)
 	return nil
 }
 
@@ -287,8 +312,15 @@ func (h *Handlers) withdraw(ctx context.Context, id, hash string) error {
 }
 
 // announce does not fail its caller: what it announces has already happened.
-func (h *Handlers) announce(ctx context.Context, subject, by, key string) {
-	err := h.Queue.Publish(ctx, subject, queue.Actor{Kind: credential.User, ID: by}, map[string]string{"key": key, "by": by})
+func (h *Handlers) announce(ctx context.Context, subject, by, key, client string) {
+	data := map[string]string{"by": by}
+	if key != "" {
+		data["key"] = key
+	}
+	if client != "" {
+		data["client"] = client
+	}
+	err := h.Queue.Publish(ctx, subject, queue.Actor{Kind: credential.User, ID: by}, data)
 	if err != nil {
 		logx.Event(ctx, "event.not_published", logx.ErrorKind("queue"))
 	}

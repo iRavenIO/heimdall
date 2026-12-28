@@ -9,6 +9,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0003_client_scopes.sql` | the scopes a client may have |
 | `0004_own_app.sql` | the mark of an application of the installation's own |
 | `0005_manager.sql` | the role `manager` |
+| `0006_key_clients.sql` | the clients of keys, and the client of a key |
 
 ## Use
 
