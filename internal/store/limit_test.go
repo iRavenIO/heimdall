@@ -106,6 +106,36 @@ func TestAccount_IdentitiesChangedNeedsTheLeader(t *testing.T) {
 	}
 }
 
+// Who is signed in already comes back without a leader. A given password that is there has to go first, and that needs one.
+func TestGivenPassword_TheMarkIsReadWithoutALeader(t *testing.T) {
+	for _, mark := range []string{"0", "1"} {
+		writes := 0
+		node := func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/db/execute") {
+				writes++
+			}
+			if r.URL.Query().Get("level") != "none" {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = io.WriteString(w, `{"results":[{"columns":["a"],"types":["integer"],"values":[[`+mark+`]]}]}`)
+		}
+		served(t, store.RequestLimit, node, func(ctx context.Context, s store.Store) {
+			given, err := s.PasswordGiven(ctx, "usr_a")
+			require.NoError(t, err)
+			require.Equal(t, mark == "1", given)
+			err = s.DropGivenPassword(ctx, "usr_a")
+			if given {
+				require.True(t, errs.Is(err, "store_unavailable"), "%v", err)
+				require.NotZero(t, writes)
+				return
+			}
+			require.NoError(t, err)
+			require.Zero(t, writes)
+		})
+	}
+}
+
 // The role that admits to a client for members is never taken from a node without a leader.
 func TestRoleOf_NeedsTheLeader(t *testing.T) {
 	var levels []string
