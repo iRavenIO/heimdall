@@ -21,6 +21,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/keys"
 	"github.com/iRavenIO/heimdall/internal/publish"
+	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
 	"github.com/iRavenIO/odin/pkg/credential"
@@ -298,6 +299,66 @@ func TestKey_ScopesOfForsetiAndBrokkr(t *testing.T) {
 		w.refused(w.call("POST", "/heimdall/v1/keys", owner, `{"name":"n","scopes":["`+scope+`"]}`), 400, "invalid_request")
 	}
 	require.Equal(t, made, w.keyRows())
+}
+
+// A key that offers at Brokkr acts for a user and names its maker.
+func TestKey_BrokkrOffer(t *testing.T) {
+	w := accounts(t)
+	admin := w.person("admin")
+	at := w.signIn(admin)
+	const alone, both = `{"name":"n","scopes":["brokkr.offer"]}`, `{"name":"n","scopes":["act_for_user","brokkr.offer"]}`
+	made := w.keyRows()
+	w.refused(w.call("POST", "/heimdall/v1/keys", at, alone), 400, "invalid_request")
+	w.refused(w.call("POST", "/heimdall/v1/keys", w.signIn(w.person("developer")), both), 403, "forbidden")
+	require.Equal(t, made, w.keyRows())
+	id, secret := w.makeKey(at, both)
+	_, who := w.asKey(secret)
+	require.Equal(t, admin, who.Maker)
+
+	// Another administrator finds no route that changes the key, and the upkeep writes the same maker.
+	other := w.signIn(w.person("admin"))
+	for _, method := range []string{"PATCH", "PUT"} {
+		require.Contains(t, []int{404, 405}, w.call(method, "/heimdall/v1/keys/"+id, other, `{"maker":"usr_x"}`).status)
+	}
+	w.refused(w.call("POST", "/heimdall/v1/keys", other, `{"name":"n","scopes":["huginn.call"],"maker":"`+admin+`"}`), 400, "invalid_request")
+	require.NoError(t, w.cache.Del(context.Background(), recordOf(hashOf(secret))))
+	require.NoError(t, w.keys.Publish(context.Background(), w.clk.Now()))
+	record, found, err := w.cache.Get(context.Background(), recordOf(hashOf(secret)))
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Contains(t, record, `"maker":"`+admin+`"`)
+
+	// A key of one's own: the user is the maker, and may publish at Brokkr.
+	own := func(token string) reply { return w.post(me+"/keys", token, alone) }
+	a := w.account()
+	w.refused(own(a.token), 403, "forbidden")
+	owner := w.signIn(w.person("owner"))
+	require.Equal(t, 200, w.patch(owner, a.id, `"attributes":{"brokkr_publish":"true"}`).status)
+	w.refused(own(a.token), 403, "forbidden")
+	require.Equal(t, 200, w.patch(owner, a.id, `"attributes":{"brokkr_publish":true}`).status)
+	got := own(a.token)
+	require.Equal(t, 201, got.status, got.raw)
+	_, who = w.asKey(got.body["secret"].(string))
+	require.Equal(t, []string{"brokkr.offer"}, who.Scopes)
+	require.Equal(t, a.id, who.User)
+	require.Equal(t, a.id, who.Maker)
+	for role, status := range map[string]int{"developer": 201, "reader": 403} {
+		b := w.account()
+		require.Equal(t, 200, w.call("PUT", membersPath+"/"+b.id, owner, `{"role":"`+role+`"}`).status)
+		w.clk.Add(6 * time.Second)
+		require.Equal(t, status, own(w.signIn(b.id)).status, role)
+	}
+
+	// The write looks for itself.
+	k := store.Key{ID: ids.New("key"), Name: "n", Owner: w.person(""), Scopes: []string{"brokkr.offer"}, CreatedAt: w.clk.Now()}
+	k.CreatedBy = k.Owner
+	done, err := w.store.CreateOwnKey(context.Background(), k, "h", 10)
+	require.NoError(t, err)
+	require.False(t, done)
+	w.exec(`UPDATE heimdall_user SET attributes = '{"brokkr_publish":true}' WHERE id = ?`, k.Owner)
+	done, err = w.store.CreateOwnKey(context.Background(), k, "h", 10)
+	require.NoError(t, err)
+	require.True(t, done)
 }
 
 const keyClients = "/heimdall/v1/key-clients"

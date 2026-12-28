@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -18,8 +19,8 @@ var keyScopes = func() map[string][]string {
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
-		"heimdall.groups.write", "act_for_user", "vor.content.read", "vor.export",
-		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control"} {
+		"heimdall.groups.write", actForUser, "vor.content.read", "vor.export",
+		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope} {
 		m[s] = top
 	}
 	for _, s := range []string{"heimdall.users.read", "odin.events.read",
@@ -32,6 +33,33 @@ var keyScopes = func() map[string][]string {
 	}
 	return m
 }()
+
+// offerScope lets a key offer a version at Brokkr for a user. A second person checks each offer, and that may be neither the
+// user nor who made the key. So a key without a user cannot hold it, and a user's own key only where the user may publish.
+const (
+	offerScope    = "brokkr.offer"
+	actForUser    = "act_for_user"
+	publishRight  = "brokkr_publish"
+	roleDeveloper = "developer"
+)
+
+// NeedsUser returns a scope of the list that only a key that acts for a user may hold, when the list does not say that the key
+// of the installation does.
+func NeedsUser(scopes []string) (string, bool) {
+	return offerScope, slices.Contains(scopes, offerScope) && !slices.Contains(scopes, actForUser)
+}
+
+// Offers says whether the list holds the scope to offer at Brokkr.
+func Offers(scopes []string) bool { return slices.Contains(scopes, offerScope) }
+
+// MayPublish says whether a user with this role and these attributes may publish at Brokkr.
+func MayPublish(role, attributes string) bool {
+	if slices.Contains([]string{RoleOwner, RoleAdmin, roleDeveloper}, role) {
+		return true
+	}
+	var held map[string]json.RawMessage
+	return json.Unmarshal([]byte(attributes), &held) == nil && string(held[publishRight]) == "true"
+}
 
 // KeyScope returns the roles that may give the scope to a key. It reports false for a scope that is not known
 // or that no key may hold.
@@ -82,9 +110,9 @@ func DefaultKeyScopes() []string { return []string{"huginn.call"} }
 
 // UserKeyScopes are the scopes a user's own key may hold. saga.ingest is for a key only: a score does not say
 // yet which application wrote it, so one application could replace the score of another. vor.send is for a key only
-// too: a device hands in its own records with it, and it opens nothing.
+// too: a device hands in its own records with it, and it opens nothing. brokkr.offer also asks for MayPublish.
 func UserKeyScopes() []string {
-	return slices.Concat(productScopes, []string{"saga.ingest", "vor.send"}, declaredWhere(func(e DeclaredScope) bool { return e.UserKey }))
+	return slices.Concat(productScopes, []string{"saga.ingest", "vor.send", offerScope}, declaredWhere(func(e DeclaredScope) bool { return e.UserKey }))
 }
 
 // ProductScopes are the scopes of a client that open a route of a product.

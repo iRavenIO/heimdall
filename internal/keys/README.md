@@ -27,6 +27,14 @@ The service `keys`: it lists, makes and revokes installation keys for programs, 
 - A revocation that has begun is finished when the caller leaves.
 - `Sweep` lists the records before it reads the rows.
 
+## Keys that offer at Brokkr
+
+`brokkr.offer` lets a key offer a version of a skill for a user. The offer reaches nobody until a second person has checked it.
+
+- Only a key that acts for a user can hold it. A key of the installation needs `act_for_user` beside it, so only an owner or an administrator makes one.
+- A user's own key can hold it when the user may publish at Brokkr: an owner, an administrator, a developer, or a user whose attribute `brokkr_publish` is `true`. This counts at the moment the key is made. **A key that is there keeps the scope when the user loses the right, so Brokkr asks again at each offer.**
+- The published record of every key says in `maker` who made it, and `credential.Caller.Maker` of odin gives it to a service. Heimdall writes it from the session of the person who made the key. No route sets or changes it, and no route changes a key. A record without `maker` is of an unknown maker, and Brokkr has to refuse its offers.
+
 ## Key clients
 
 A key that acts for no person can belong to a key client: a schedule, a service or a CI job. The client stays the same when its key is replaced, so a service can keep what belongs to it.

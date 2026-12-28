@@ -163,6 +163,9 @@ func mayGive(scopes []string) ([]string, error) {
 		}
 		may = slices.DeleteFunc(slices.Clone(may), func(r string) bool { return !slices.Contains(roles, r) })
 	}
+	if s, needs := domain.NeedsUser(scopes); needs {
+		return nil, errs.New("invalid_request", map[string]any{"field": "scopes", "scope": s, "needs": "act_for_user"})
+	}
 	return may, nil
 }
 

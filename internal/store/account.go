@@ -107,7 +107,12 @@ func (s Store) OwnKeys(ctx context.Context, user string) ([]Key, error) {
 	return keys, err
 }
 
-// CreateOwnKey keeps a key of an active user who has fewer than most keys that are not revoked.
+// mayPublish is domain.MayPublish in the words of the database, for a row of heimdall_user.
+const mayPublish = `(json_type(attributes, '$.brokkr_publish') = 'true' OR EXISTS (SELECT 1 FROM heimdall_member m
+	WHERE m.user_id = heimdall_user.id AND m.role IN ('owner', 'admin', 'developer')))`
+
+// CreateOwnKey keeps a key of an active user who has fewer than most keys that are not revoked. A key that offers at Brokkr
+// also needs a user who may publish at that moment.
 func (s Store) CreateOwnKey(ctx context.Context, k Key, hash string, most int) (bool, error) {
 	scopes, err := json.Marshal(k.Scopes)
 	if err != nil {
@@ -117,9 +122,10 @@ func (s Store) CreateOwnKey(ctx context.Context, k Key, hash string, most int) (
 		SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, owner_user, scopes, expires_at, created_by, created_at)
 			SELECT ?, ?, ?, ?, ?, id, ?, ?, id, ? FROM heimdall_user WHERE id = ? AND status = 'active'
 			AND (SELECT COUNT(*) FROM heimdall_key WHERE revoked_at IS NULL AND owner_user = ?) < ?
+			AND (? = 0 OR ` + mayPublish + `)
 			ON CONFLICT DO NOTHING`,
 		Args: []any{k.ID, s.Tenant, k.Name, hash, k.Hint, string(scopes), millis(k.ExpiresAt), k.CreatedAt.UnixMilli(),
-			k.Owner, k.Owner, most},
+			k.Owner, k.Owner, most, bit(domain.Offers(k.Scopes))},
 	})
 }
 
