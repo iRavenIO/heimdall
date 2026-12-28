@@ -6,6 +6,7 @@ The types and rules of Heimdall that touch neither a store nor HTTP.
 |---|---|
 | `records.go` | the records that other packages pass around |
 | `roles.go`, `scopes.go` | the roles, their rank, and who may give a scope to a key |
+| `declared.go` | the scopes that the deployment declares |
 | `email.go` | reads and normalises an address |
 | `attributes.go` | the attributes that a token and a user's record carry |
 | `password.go` | password rules and Argon2id hashing |
@@ -33,7 +34,7 @@ address, err := domain.ParseAddress("Ann@Example.com") // address.Norm is "ann@e
 - At most `HashesAtOnce` passwords are hashed at once; the program makes one `Hasher`.
 - `properties` in `attrs.go` holds what Heimdall knows of single attributes. One marked `byPerson` is written, changed and removed only by a signed-in owner or administrator, or by a manager with the right for exactly this attribute; never by a key. Mark every attribute that lets its holder do something in a product. `brokkr_publish`, a boolean, lets a person offer a skill at Brokkr.
 - A token and the record of a user carry an attribute only when the setting `heimdall.token.attribute_names` names it. A product reads a missing one as no.
-- A new key scope is added to `keyScopes` in the same release as the product that names it. No scope of members, configuration, keys or the owner goes there.
+- The scopes of the products up to Brokkr are in `keyScopes`. A service after them brings its scopes in the file that `ODIN_KEY_SCOPES_FILE` names, and `declared.go` reads it. The file cannot change a scope of the code or name one of a product in it. No scope of members, configuration, keys or the owner goes there.
 
 ## Test
 

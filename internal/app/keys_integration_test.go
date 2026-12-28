@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/keys"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/odin/pkg/cache"
@@ -176,13 +177,72 @@ func TestKeyScopes_List(t *testing.T) {
 	const path = "/heimdall/v1/key-scopes"
 	list := w.call("GET", path, w.signIn(w.person("reader")), "")
 	require.Equal(t, 200, list.status, list.raw)
-	require.Contains(t, list.raw, `{"scope":"heimdall.users.write","roles":["owner","admin"],"strong":true}`)
-	require.Contains(t, list.raw, `{"scope":"heimdall.users.read","roles":["owner","admin","developer"],"strong":false}`)
+	require.Contains(t, list.raw, `{"scope":"heimdall.users.write","roles":["owner","admin"],"strong":true,"source":"code"}`)
+	require.Contains(t, list.raw, `{"scope":"heimdall.users.read","roles":["owner","admin","developer"],"strong":false,"source":"code"}`)
 	w.refused(w.call("GET", path, w.key("heimdall.keys.read", "heimdall.users.write"), ""), 403, "forbidden")
 	w.refused(w.call("GET", path, w.signIn(w.person("")), ""), 403, "forbidden")
 	for _, scope := range []string{"heimdall.users.write", "heimdall.groups.write"} {
 		w.refused(w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["`+scope+`"]}`), 403, "forbidden")
 	}
+}
+
+// The scopes of a service that only the file of the deployment names.
+func TestKey_DeclaredScopes(t *testing.T) {
+	w := accounts(t)
+	list, err := domain.ParseScopes([]byte(`[{"scope":"example.run","roles":["owner","admin"]},
+		{"scope":"example.items","roles":["owner","admin","developer"],"user_key":true,"client":true,"text":"Read your items"}]`))
+	require.NoError(t, err)
+	domain.DeclareScopes(list)
+	t.Cleanup(func() { domain.DeclareScopes(nil) })
+	admin, developer, a := w.signIn(w.person("admin")), w.signIn(w.person("developer")), w.account()
+	ask := func(token, scope string) reply {
+		return w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["`+scope+`"]}`)
+	}
+	w.refused(ask(developer, "example.run"), 403, "forbidden")
+	w.refused(ask(admin, "example.other"), 400, "invalid_request")
+	require.Equal(t, 201, ask(developer, "example.items").status)
+	_, secret := w.makeKey(admin, `{"name":"n","scopes":["example.run"]}`)
+	status, who := w.asKey(secret)
+	require.Equal(t, 200, status)
+	require.Equal(t, []string{"example.run"}, who.Scopes)
+
+	w.refused(w.post(me+"/keys", a.token, `{"name":"k","scopes":["example.run"]}`), 400, "invalid_request")
+	_, secret = w.ownKey(a.token, `{"name":"k","scopes":["example.items"]}`)
+	_, who = w.asKey(secret)
+	require.Equal(t, []string{"example.items"}, who.Scopes)
+
+	w.refused(w.call("POST", clientsPath, admin, wiki+`,"scopes":["openid","example.run"]}`), 400, "invalid_request")
+	client := w.application(admin, wiki+`,"scopes":["openid","offline_access","example.items"]}`)
+	tokens := w.granted(a.id, client, "openid", "offline_access", "example.items")
+	claims := claimsOf(t, tokens.Access)
+	require.Equal(t, "openid offline_access example.items", claims["scope"])
+	require.Equal(t, []any{}, claims["groups"])
+	require.Contains(t, w.call("GET", "/heimdall/v1/key-scopes", admin, "").raw, `{"scope":"example.run","roles":["owner","admin"],"strong":false,"source":"file"}`)
+
+	// The file names it no more: no new key, and the one that is there goes on.
+	domain.DeclareScopes(nil)
+	w.refused(ask(admin, "example.run"), 400, "invalid_request")
+	require.NoError(t, w.keys.Publish(context.Background(), w.clk.Now()))
+	_, who = w.asKey(secret)
+	require.Equal(t, []string{"example.items"}, who.Scopes)
+
+	// The next token of the application is without it, and has it again when the name comes back.
+	renew := func() map[string]any {
+		answer, body := w.form("/heimdall/token", refreshForm(client, "", tokens.Refresh), "")
+		require.Equal(t, 200, answer.StatusCode, body)
+		var next struct {
+			Access  string `json:"access_token"`
+			Refresh string `json:"refresh_token"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &next))
+		tokens.Refresh = next.Refresh
+		return claimsOf(t, next.Access)
+	}
+	claims = renew()
+	require.Equal(t, "openid offline_access", claims["scope"])
+	require.NotContains(t, claims, "groups")
+	domain.DeclareScopes(list)
+	require.Equal(t, "openid offline_access example.items", renew()["scope"])
 }
 
 func TestKey_ScopesOfVor(t *testing.T) {

@@ -94,7 +94,7 @@ type boot struct {
 	baseURL, tenant, dbURL, cacheURL, queueURL string
 	keyURL, keyRole, keyTokenFile              string
 	toolsFile, providersFile, attributesFile   string
-	clientsFile                                string
+	clientsFile, scopesFile                    string
 	httpAddr, internalAddr                     string
 	proxies                                    int
 	debug                                      bool
@@ -128,6 +128,7 @@ func readBoot() (boot, error) {
 		providersFile:  os.Getenv("ODIN_SIGNIN_PROVIDERS_FILE"),
 		attributesFile: os.Getenv("ODIN_USER_ATTRIBUTES_FILE"),
 		clientsFile:    os.Getenv("ODIN_APP_CLIENTS_FILE"),
+		scopesFile:     os.Getenv("ODIN_KEY_SCOPES_FILE"),
 		httpAddr:       or("ODIN_HTTP_ADDR", ":8080"),
 		internalAddr:   or("ODIN_INTERNAL_ADDR", ":8081"),
 		debug:          os.Getenv("ODIN_LOG_LEVEL") == "debug",
@@ -190,6 +191,17 @@ func open(b boot, service string) (p *program, err error) {
 		if p.described, err = domain.ParseDescribed(raw); err != nil {
 			return p, err
 		}
+	}
+	if b.scopesFile != "" {
+		raw, err := os.ReadFile(b.scopesFile)
+		if err != nil {
+			return p, errors.New("the file of ODIN_KEY_SCOPES_FILE cannot be read")
+		}
+		list, err := domain.ParseScopes(raw)
+		if err != nil {
+			return p, fmt.Errorf("the file of ODIN_KEY_SCOPES_FILE is refused: %w", err)
+		}
+		domain.DeclareScopes(list)
 	}
 	if p.db, err = rq.Open(b.dbURL); err != nil {
 		return p, err

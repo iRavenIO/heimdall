@@ -3,11 +3,12 @@ package domain
 import (
 	"maps"
 	"slices"
+	"strings"
 )
 
 // keyScopes are the scopes an installation key may hold, each with the roles whose members may give it to a
-// key: nobody gives a key what they do not hold themself. The list holds the key scopes of every
-// product; a product that adds one changes this list in the same release. No scope of the members, of the
+// key: nobody gives a key what they do not hold themself. A service that is not in the
+// list brings its scopes in the file of the deployment (declared.go). No scope of the members, of the
 // configuration, of the keys or of the owner is in it.
 //
 // act_for_user is no permission of a role. A key that holds it acts as any user, so only an owner or an admin
@@ -35,8 +36,15 @@ var keyScopes = func() map[string][]string {
 // KeyScope returns the roles that may give the scope to a key. It reports false for a scope that is not known
 // or that no key may hold.
 func KeyScope(scope string) ([]string, bool) {
-	roles, ok := keyScopes[scope]
-	return roles, ok
+	if roles, ok := keyScopes[scope]; ok {
+		return roles, true
+	}
+	for _, e := range declared {
+		if e.Scope == scope {
+			return e.Roles, true
+		}
+	}
+	return nil, false
 }
 
 // strongScopes let a key decide who has access by group and attribute in every product. Such a key is as strong as an admin
@@ -48,14 +56,19 @@ type ScopeInfo struct {
 	Scope  string   `json:"scope"`
 	Roles  []string `json:"roles"`
 	Strong bool     `json:"strong"`
+	Source string   `json:"source"` // code, or file for one the deployment declares
 }
 
 // KeyScopes lists every scope a key of the installation may hold, by name.
 func KeyScopes() []ScopeInfo {
 	out := []ScopeInfo{}
 	for _, scope := range slices.Sorted(maps.Keys(keyScopes)) {
-		out = append(out, ScopeInfo{Scope: scope, Roles: slices.Clone(keyScopes[scope]), Strong: slices.Contains(strongScopes, scope)})
+		out = append(out, ScopeInfo{Scope: scope, Roles: slices.Clone(keyScopes[scope]), Strong: slices.Contains(strongScopes, scope), Source: "code"})
 	}
+	for _, e := range declared {
+		out = append(out, ScopeInfo{Scope: e.Scope, Roles: slices.Clone(e.Roles), Strong: e.Strong, Source: "file"})
+	}
+	slices.SortFunc(out, func(a, b ScopeInfo) int { return strings.Compare(a.Scope, b.Scope) })
 	return out
 }
 
@@ -70,20 +83,22 @@ func DefaultKeyScopes() []string { return []string{"huginn.call"} }
 // UserKeyScopes are the scopes a user's own key may hold. saga.ingest is for a key only: a score does not say
 // yet which application wrote it, so one application could replace the score of another. vor.send is for a key only
 // too: a device hands in its own records with it, and it opens nothing.
-func UserKeyScopes() []string { return append(ProductScopes(), "saga.ingest", "vor.send") }
+func UserKeyScopes() []string {
+	return slices.Concat(productScopes, []string{"saga.ingest", "vor.send"}, declaredWhere(func(e DeclaredScope) bool { return e.UserKey }))
+}
 
 // ProductScopes are the scopes of a client that open a route of a product.
-func ProductScopes() []string { return slices.Clone(productScopes) }
+func ProductScopes() []string { return slices.Concat(productScopes, declaredClient()) }
 
 // SignInScopes are the scopes of OpenID Connect, which every client may have unless its list says less.
 func SignInScopes() []string { return []string{"openid", "email", "profile", "offline_access"} }
 
 // ClientScopes are all the scopes a client may have.
-func ClientScopes() []string { return append(SignInScopes(), productScopes...) }
+func ClientScopes() []string { return append(SignInScopes(), ProductScopes()...) }
 
 // KnownScope says whether the name is a scope of the platform, whoever may have it.
 func KnownScope(scope string) bool {
-	_, key := keyScopes[scope]
+	_, key := KeyScope(scope)
 	return key || slices.Contains(ClientScopes(), scope)
 }
 
