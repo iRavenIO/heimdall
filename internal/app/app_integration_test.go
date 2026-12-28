@@ -24,6 +24,8 @@ import (
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/rq"
 	"github.com/iRavenIO/odin/pkg/testkit"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/require"
 )
 
@@ -180,6 +182,20 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 	live, err := store.Store{DB: s.db, Tenant: s.stack.Tenant}.LiveKeys(ctx, time.Now())
 	require.NoError(t, err)
 	require.Equal(t, []store.LiveKey{{ID: "key_old", Hash: "h", Scopes: []string{"huginn.call"}, Groups: []string{}, CreatedBy: "usr_one"}}, live)
+}
+
+// The stream of events is everybody's. After the migrate of this program it still takes the events of the other products.
+func TestMigrate_LeavesTheSubjectsOfOthers(t *testing.T) {
+	s := prepare(t)
+	s.mustMigrate(t)
+	conn, err := nats.Connect(s.stack.Var("ODIN_QUEUE_URL"))
+	require.NoError(t, err)
+	defer conn.Close()
+	js, err := jetstream.New(conn)
+	require.NoError(t, err)
+	events, err := js.Stream(t.Context(), "EVENTS")
+	require.NoError(t, err)
+	require.Subset(t, events.CachedInfo().Config.Subjects, []string{"odin.heimdall.>", "odin.vor.>", "odin.forseti.>", "odin.brokkr.>"})
 }
 
 func TestMigrate_TwoRunnersAtOnce(t *testing.T) {
