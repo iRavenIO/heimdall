@@ -39,6 +39,14 @@ The program has three services, `auth`, `members` and `keys`; each is started on
 
 The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes no file.
 
+## Strong keys
+
+Products decide by group and by attribute who may do what. A key with `heimdall.users.write` changes the groups and attributes of people, and one with `heimdall.groups.write` makes and removes groups. **So a key with one of these scopes decides over access by group and attribute in every product, and is as strong as an administrator there.** This is meant so.
+
+- Only an owner or an administrator can make such a key. Give it only to a program that must manage people, with a date on which it expires.
+- The one exception is an attribute that only a person may write, such as `brokkr_publish`. No key sets, changes or removes it.
+- `GET /heimdall/v1/key-scopes` marks these scopes with `strong`, so that a page can warn before such a key is made.
+
 ## Events
 
 Heimdall publishes these on the queue, for other products and for the audit log. They hold ids and roles, never an address or a name. An event can come twice.

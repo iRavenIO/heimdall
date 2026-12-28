@@ -166,6 +166,14 @@ func mayGive(scopes []string) ([]string, error) {
 	return may, nil
 }
 
+// scopes is GET /heimdall/v1/key-scopes.
+func (h *Handlers) scopes(w http.ResponseWriter, r *http.Request) error {
+	if _, err := person(r); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusOK, map[string]any{"scopes": domain.KeyScopes()})
+}
+
 // create is POST /heimdall/v1/keys.
 func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	c, err := person(r)

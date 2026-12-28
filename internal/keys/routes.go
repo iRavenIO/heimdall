@@ -32,6 +32,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	// No httpx.Idempotent here: it would keep the answer, and with it the secret, in the cache.
 	rt.Handle("POST /heimdall/v1/keys", h.create, write)
 	rt.Handle("DELETE /heimdall/v1/keys/{id}", h.remove, write)
+	rt.Handle("GET /heimdall/v1/key-scopes", h.scopes, read)
 	rt.Handle("GET /heimdall/v1/key-clients", h.listClients, read)
 	rt.Handle("DELETE /heimdall/v1/key-clients/{id}", h.removeClient, write)
 }

@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 // keyScopes are the scopes an installation key may hold, each with the roles whose members may give it to a
 // key: nobody gives a key what they do not hold themself. The list holds the key scopes of every
@@ -34,6 +37,26 @@ var keyScopes = func() map[string][]string {
 func KeyScope(scope string) ([]string, bool) {
 	roles, ok := keyScopes[scope]
 	return roles, ok
+}
+
+// strongScopes let a key decide who has access by group and attribute in every product. Such a key is as strong as an admin
+// there. The mark only tells: who may give a scope stands in keyScopes.
+var strongScopes = []string{"heimdall.users.write", "heimdall.groups.write"}
+
+// ScopeInfo is what a page shows of a scope before a key with it is made.
+type ScopeInfo struct {
+	Scope  string   `json:"scope"`
+	Roles  []string `json:"roles"`
+	Strong bool     `json:"strong"`
+}
+
+// KeyScopes lists every scope a key of the installation may hold, by name.
+func KeyScopes() []ScopeInfo {
+	out := []ScopeInfo{}
+	for _, scope := range slices.Sorted(maps.Keys(keyScopes)) {
+		out = append(out, ScopeInfo{Scope: scope, Roles: slices.Clone(keyScopes[scope]), Strong: slices.Contains(strongScopes, scope)})
+	}
+	return out
 }
 
 // productScopes are what a user can allow to act for them at a product: to a key of their own and to another

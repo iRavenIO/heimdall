@@ -4,8 +4,8 @@ The service `keys`: it lists, makes and revokes installation keys for programs, 
 
 | File | What it does |
 |---|---|
-| `routes.go` | `Handlers` and the routes under `/heimdall/v1/keys` and `/heimdall/v1/key-clients` |
-| `keys.go` | list, one key, create, revoke |
+| `routes.go` | `Handlers` and the routes under `/heimdall/v1/keys`, `/heimdall/v1/key-scopes` and `/heimdall/v1/key-clients` |
+| `keys.go` | list, one key, create, revoke, the scopes a key may hold |
 | `clients.go` | the key clients: what a new key may name, list, remove |
 | `upkeep.go` | `Publish`, `Sweep`, `CopyUsed` |
 

@@ -65,6 +65,7 @@ func TestOpenAPI_AnswersAreAsDescribed(t *testing.T) {
 		check("GET", api+"users/"+a.id+"/keys", "users/{id}/keys", "", 200),
 		check("GET", api+"members/"+member+"/keys", "members/{id}/keys", "", 200),
 		check("GET", api+"key-clients", "key-clients", "", 200),
+		check("GET", api+"key-scopes", "key-scopes", "", 200),
 	} {
 		require.NotContains(t, got.raw, "[]}", got.raw)
 	}
