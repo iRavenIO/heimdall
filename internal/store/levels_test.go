@@ -17,7 +17,7 @@ func TestAccountAndClient_AreNotReadAtNone(t *testing.T) {
 	var levels []string
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		levels = append(levels, r.URL.Query().Get("level"))
-		row := `{"columns":["a","b","c"],"types":["text","text","text"],"values":[["active","admin","{}"]]}`
+		row := `{"columns":["a","b","c","d"],"types":["text","text","text","integer"],"values":[["active","admin","{}",0]]}`
 		if len(levels) == 2 { // the groups
 			row = `{"columns":["group_id"],"types":["text"],"values":[]}`
 		}

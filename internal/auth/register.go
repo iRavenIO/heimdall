@@ -36,6 +36,7 @@ type Users interface {
 	UserByAddress(ctx context.Context, norm string) (domain.User, bool, error)
 	PasswordHash(ctx context.Context, user string) (string, error)
 	SetPassword(ctx context.Context, user, hash string, now time.Time) error
+	ResetPassword(ctx context.Context, user, hash string, now time.Time) error
 	Rehash(ctx context.Context, user, old, hash string, now time.Time) error
 	CreateUser(ctx context.Context, n store.NewUser, now time.Time) (bool, error)
 	CreateOwner(ctx context.Context, u domain.User, hash string, now time.Time) (bool, error)

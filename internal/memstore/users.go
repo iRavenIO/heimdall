@@ -67,6 +67,11 @@ func (u *Users) PasswordHash(_ context.Context, user string) (string, error) {
 	return u.Hashes[user], nil
 }
 
+// ResetPassword is as store.Store has it.
+func (u *Users) ResetPassword(ctx context.Context, user, hash string, now time.Time) error {
+	return u.SetPassword(ctx, user, hash, now)
+}
+
 // SetPassword is as store.Store has it.
 func (u *Users) SetPassword(_ context.Context, user, hash string, _ time.Time) error {
 	u.mu.Lock()

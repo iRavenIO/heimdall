@@ -60,6 +60,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.session.revoked` | sessions of a user end | `user`, `sessions` |
 | `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by` |
 | `odin.heimdall.member.role_changed` | the same, and a role that goes with a deleted account | `user`, `before`, `after`; the empty text is no role |
+| `odin.heimdall.owner.changed` | the owner gives the installation to another, once for each transfer. Not for the first owner | `before`, `after`: the users |
 | `odin.heimdall.identity.joined` | the first sign-in with a provider joins an account that was there, by its verified address | `user`, `provider`, and `role`, empty for one who is no member |
 | `odin.heimdall.group.deleted` | a group is removed | `group` |
 | `odin.heimdall.key.created`, `.revoked` | a key is made or revoked | `key`, `by`, and `client` when it has one |

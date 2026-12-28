@@ -229,7 +229,7 @@ func (h *Handlers) reset(w http.ResponseWriter, r *http.Request) error {
 		return errs.New("invalid_grant")
 	}
 	if u.Verified {
-		if err := h.Users.SetPassword(ctx, id, hash, h.Clock.Now()); err != nil {
+		if err := h.Users.ResetPassword(ctx, id, hash, h.Clock.Now()); err != nil {
 			return err
 		}
 		if err := h.Sessions.RevokeUser(ctx, id); err != nil {

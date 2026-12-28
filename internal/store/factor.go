@@ -199,7 +199,9 @@ func (s Store) UserKeys(ctx context.Context, user string) ([]domain.UserKey, err
 // that is so.
 func clearing(user, name string, at int64) []rq.Stmt {
 	const unverified = ` AND EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND email_verified_at IS NULL)`
-	var out []rq.Stmt
+	// Also without an identity: from here on the account may be another person's.
+	out := []rq.Stmt{{SQL: `UPDATE heimdall_user SET ` + signinChanged + `
+		WHERE id = ? AND email_verified_at IS NULL`, Args: []any{at, user}}}
 	for _, table := range []string{"heimdall_password", "heimdall_passkey", "heimdall_totp", "heimdall_identity",
 		"heimdall_consent"} {
 		out = append(out, rq.Stmt{SQL: `DELETE FROM ` + table + ` WHERE user_id = ?` + unverified, Args: []any{user, user}})

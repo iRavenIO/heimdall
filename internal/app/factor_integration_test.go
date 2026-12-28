@@ -147,6 +147,9 @@ func TestClaimStatements(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, got.Verified)
 	require.Equal(t, "claim", got.DisplayName)
+	account, _, err := db.Account(ctx, u.ID)
+	require.NoError(t, err)
+	require.Equal(t, now.UnixMilli(), *account.IdentitiesChanged)
 
 	require.NoError(t, db.ClaimAddress(ctx, u.ID, u.EmailNorm, "claim", "owner", now))
 	got, _, err = db.User(ctx, u.ID)
@@ -158,7 +161,10 @@ func TestClaimStatements(t *testing.T) {
 
 	// A verified account is not touched.
 	require.NoError(t, db.ClearUnverified(ctx, u.ID, "other", now))
-	require.NoError(t, db.ClaimAddress(ctx, u.ID, u.EmailNorm, "other", "another", now))
+	require.NoError(t, db.ClaimAddress(ctx, u.ID, u.EmailNorm, "other", "another", now.Add(time.Hour)))
+	account, _, err = db.Account(ctx, u.ID)
+	require.NoError(t, err)
+	require.Equal(t, now.UnixMilli(), *account.IdentitiesChanged)
 	hash, err = db.PasswordHash(ctx, u.ID)
 	require.NoError(t, err)
 	require.Equal(t, "owner", hash)

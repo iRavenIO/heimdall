@@ -86,18 +86,30 @@ func (s Store) Identities(ctx context.Context, user string) ([]domain.LinkedIden
 	return out, nil
 }
 
+// signinChanged raises the time from which somebody else may be able to sign in. Its argument is now. The time never falls, also
+// when the copy that wrote before had a clock that is ahead: the times of the identities that go with this write count too.
+const signinChanged = `signin_changed_at = MAX(COALESCE(signin_changed_at, 0), ?,
+	COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = heimdall_user.id), 0))`
+
 // DeleteIdentity unlinks an identity if the user can still sign in without it, or if it is no way to sign in
-// anyway. One statement, so that two removals at once cannot take the last two ways.
-func (s Store) DeleteIdentity(ctx context.Context, user, id string, on Ways) (bool, error) {
-	return s.changed(ctx, rq.Stmt{
-		SQL: `DELETE FROM heimdall_identity WHERE id = ? AND user_id = ? AND (? = 1
+// anyway. The condition is in the statement, so that two removals at once cannot take the last two ways.
+func (s Store) DeleteIdentity(ctx context.Context, user, id string, on Ways, now time.Time) (bool, error) {
+	const one = `FROM heimdall_identity WHERE id = ? AND user_id = ? AND (? = 1
 			OR (? = 1 AND EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ?))
 			OR (? = 1 AND EXISTS (SELECT 1 FROM heimdall_passkey WHERE user_id = ?))
 			OR EXISTS (SELECT 1 FROM heimdall_identity o JOIN heimdall_provider p ON p.id = o.provider_id
 				WHERE o.user_id = ? AND o.id <> ? AND p.enabled = 1)
-			OR NOT EXISTS (SELECT 1 FROM heimdall_provider e WHERE e.id = heimdall_identity.provider_id AND e.enabled = 1))`,
-		Args: []any{id, user, bit(on.EmailCode), bit(on.Password), user, bit(on.Passkey), user, user, id},
-	})
+			OR NOT EXISTS (SELECT 1 FROM heimdall_provider e WHERE e.id = heimdall_identity.provider_id AND e.enabled = 1))`
+	args := []any{id, user, bit(on.EmailCode), bit(on.Password), user, bit(on.Passkey), user, user, id}
+	res, err := s.DB.Exec(ctx,
+		// First, while the identity is there: the time is written only when it goes.
+		rq.Stmt{SQL: `UPDATE heimdall_user SET ` + signinChanged + ` WHERE id = ? AND EXISTS (SELECT 1 ` + one + `)`,
+			Args: append([]any{now.UnixMilli(), user}, args...)},
+		rq.Stmt{SQL: `DELETE ` + one, Args: args})
+	if err != nil {
+		return false, err
+	}
+	return len(res) == 2 && res[1].RowsAffected == 1, nil
 }
 
 // OwnKeys lists a user's keys that are not revoked.
