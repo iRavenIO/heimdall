@@ -593,7 +593,8 @@ func TestUserKey_ActsOnlyAsOwner(t *testing.T) {
 func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	w := accounts(t)
 	a := w.account()
-	for _, scope := range []string{"act_for_user", "heimdall.users.read", "heimdall.members.write", "saga.traces.read", "muninn.shared.read", "nothing"} {
+	for _, scope := range []string{"act_for_user", "heimdall.users.read", "heimdall.members.write", "saga.traces.read", "muninn.shared.read", "vor.records.read",
+		"vor.export", "vor.senders.write", "vor.records.delete", "nothing"} {
 		w.refused(w.post(me+"/keys", a.token, `{"name":"k","scopes":["huginn.call","`+scope+`"]}`), 400, "invalid_request")
 	}
 	_, secret := w.ownKey(a.token, `{"name":"k"}`)
@@ -603,6 +604,9 @@ func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	_, secret = w.ownKey(a.token, `{"name":"s","scopes":["huginn.call","saga.ingest"]}`)
 	_, who = w.asKey(secret)
 	require.ElementsMatch(t, []string{"huginn.call", "saga.ingest"}, who.Scopes)
+	_, secret = w.ownKey(a.token, `{"name":"v","scopes":["vor.send"]}`)
+	_, who = w.asKey(secret)
+	require.Equal(t, []string{"vor.send"}, who.Scopes)
 }
 
 func TestUserKey_StopsOnSuspendWithin5s(t *testing.T) {

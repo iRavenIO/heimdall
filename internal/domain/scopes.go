@@ -14,13 +14,14 @@ var keyScopes = func() map[string][]string {
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
-		"heimdall.groups.write", "act_for_user"} {
+		"heimdall.groups.write", "act_for_user", "vor.content.read", "vor.export"} {
 		m[s] = top
 	}
 	for _, s := range []string{"heimdall.users.read", "odin.events.read",
 		"huginn.call", "huginn.route.override", "huginn.route.any_model", "huginn.usage.read", "huginn.jobs.read", "huginn.jobs.write",
 		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
-		"muninn.user", "muninn.shared.read", "muninn.shared.write"} {
+		"muninn.user", "muninn.shared.read", "muninn.shared.write",
+		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send"} {
 		m[s] = all
 	}
 	return m
@@ -42,8 +43,9 @@ var productScopes = []string{"huginn.call", "muninn.user"}
 func DefaultKeyScopes() []string { return []string{"huginn.call"} }
 
 // UserKeyScopes are the scopes a user's own key may hold. saga.ingest is for a key only: a score does not say
-// yet which application wrote it, so one application could replace the score of another.
-func UserKeyScopes() []string { return append(ProductScopes(), "saga.ingest") }
+// yet which application wrote it, so one application could replace the score of another. vor.send is for a key only
+// too: a device hands in its own records with it, and it opens nothing.
+func UserKeyScopes() []string { return append(ProductScopes(), "saga.ingest", "vor.send") }
 
 // ProductScopes are the scopes of a client that open a route of a product.
 func ProductScopes() []string { return slices.Clone(productScopes) }

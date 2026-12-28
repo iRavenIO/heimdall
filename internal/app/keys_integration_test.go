@@ -171,6 +171,28 @@ func TestKey_ForbiddenScope(t *testing.T) {
 	w.makeKey(w.signIn(w.person("admin")), `{"name":"n","scopes":["heimdall.users.write","act_for_user"]}`)
 }
 
+func TestKey_ScopesOfVor(t *testing.T) {
+	w, _, developer := newKeys(t)
+	ask := func(token, scope string) reply {
+		return w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["`+scope+`"]}`)
+	}
+	admin := w.signIn(w.person("admin"))
+	for _, scope := range []string{"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send"} {
+		w.makeKey(developer, `{"name":"n","scopes":["`+scope+`"]}`)
+		w.makeKey(admin, `{"name":"n","scopes":["`+scope+`"]}`)
+	}
+	for _, scope := range []string{"vor.content.read", "vor.export"} {
+		w.refused(ask(developer, scope), 403, "forbidden")
+		w.makeKey(admin, `{"name":"n","scopes":["`+scope+`"]}`)
+	}
+	made := w.keyRows()
+	for _, scope := range []string{"vor.senders.write", "vor.records.delete"} {
+		w.refused(ask(developer, scope), 400, "invalid_request")
+		w.refused(ask(admin, scope), 400, "invalid_request")
+	}
+	require.Equal(t, made, w.keyRows())
+}
+
 func TestKey_RoleReadAtTheWrite(t *testing.T) {
 	w, developer, token := newKeys(t)
 	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
