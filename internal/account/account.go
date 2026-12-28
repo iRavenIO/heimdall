@@ -26,6 +26,7 @@ const (
 
 // Store is what the steps read and write of the database.
 type Store interface {
+	RoleOf(ctx context.Context, user string) (string, error)
 	UserKeys(ctx context.Context, user string) ([]domain.UserKey, error)
 	LiveKeysOf(ctx context.Context, user string, now time.Time) ([]store.LiveKey, error)
 	LiveKey(ctx context.Context, hash string, now time.Time) (bool, error)
@@ -127,7 +128,16 @@ func (s Steps) Delete(ctx context.Context, user string, actor queue.Actor,
 	if err := published.Remove(ctx, user); err != nil {
 		return err
 	}
+	role, err := s.Store.RoleOf(ctx, user)
+	if err != nil {
+		published.Refresh(ctx, user)
+		return err
+	}
 	gone, err := remove(ctx)
+	// Before anything that may fail: once the account is gone, no later call knows its role.
+	if gone && role != "" {
+		RoleChanged(ctx, s.Queue, actor, user, role, "")
+	}
 	if err != nil {
 		published.Refresh(ctx, user)
 		return err

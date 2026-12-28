@@ -36,6 +36,7 @@ const (
 
 // Accounts is what a user's own account reads and writes of the database.
 type Accounts interface {
+	RoleOf(ctx context.Context, user string) (string, error)
 	Profile(ctx context.Context, user string) (domain.Profile, error)
 	SetProfile(ctx context.Context, user, name, locale string, now time.Time) error
 	Identities(ctx context.Context, user string) ([]domain.LinkedIdentity, error)

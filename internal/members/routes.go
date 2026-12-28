@@ -3,6 +3,7 @@ package members
 
 import (
 	"context"
+	"github.com/iRavenIO/heimdall/internal/account"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/txn"
@@ -109,8 +110,10 @@ func decodeUpTo(r *http.Request, v any, most int64) error {
 }
 
 // publish does not fail its caller: what it announces has already happened.
-func (h *Handlers) publish(ctx context.Context, by, user, role string) {
-	err := h.Queue.Publish(ctx, "odin.heimdall.member.changed", queue.Actor{Kind: credential.User, ID: by},
+func (h *Handlers) publish(ctx context.Context, by, user, before, role string) {
+	actor := queue.Actor{Kind: credential.User, ID: by}
+	account.RoleChanged(ctx, h.Queue, actor, user, before, role)
+	err := h.Queue.Publish(ctx, "odin.heimdall.member.changed", actor,
 		map[string]string{"user": user, "role": role, "by": by})
 	if err != nil {
 		logx.Event(ctx, "event.not_published", logx.ErrorKind("queue"))

@@ -532,6 +532,15 @@ func TestRegister_Policy(t *testing.T) {
 	}
 }
 
+// roleGiven checks the one event of a role that an invitation gave. Whoever invited is the actor.
+func (f *fixture) roleGiven(t *testing.T, user, role string) {
+	t.Helper()
+	sent := f.queue.Sent("odin.heimdall.member.role_changed")
+	require.Len(t, sent, 1)
+	require.JSONEq(t, `{"user":"`+user+`","before":"","after":"`+role+`"}`, string(sent[0].Data))
+	require.Equal(t, "usr_by", sent[0].Actor.ID)
+}
+
 func TestInvite_UsedOnce_GivesRole(t *testing.T) {
 	f := build(t)
 	f.flags.set("heimdall.registration.policy", "invite")
@@ -546,6 +555,7 @@ func TestInvite_UsedOnce_GivesRole(t *testing.T) {
 	require.True(t, made)
 	require.Equal(t, "developer", f.users.Members[u.ID])
 	require.Len(t, f.queue.Sent("odin.heimdall.member.changed"), 1)
+	f.roleGiven(t, u.ID, "developer")
 	_, found, err := f.cache.Get(ctx, "heimdall:mail:"+u.ID)
 	require.NoError(t, err)
 	require.True(t, found, "the mail record")

@@ -113,3 +113,35 @@ func executed(body string) string {
 	_ = json.Unmarshal([]byte(body), &statements)
 	return strings.TrimSuffix(strings.Repeat(`{"rows_affected":1},`, len(statements)), ",")
 }
+
+// The role is written and cannot be read back. It is told all the same: a call repeated finds nothing to change.
+func TestRoleWrite_ToldWhenItCannotBeRead(t *testing.T) {
+	clk := testkit.Clock(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	cache, db, bus := testkit.Cache(clk), memstore.New(), testkit.Queue(ids.New("tnt"), clk)
+	actor, user := ids.New("usr"), ids.New("usr")
+	db.SetAccount(user, domain.Account{Status: "active", Attributes: "{}"})
+	written := false
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/db/execute"):
+			written = true
+			_, _ = io.WriteString(w, `{"results":[`+executed(string(body))+`]}`)
+		case written:
+			_, _ = io.WriteString(w, `{"results":[{"error":"no such table"}]}`)
+		case strings.Contains(string(body), user):
+			_, _ = io.WriteString(w, `{"results":[{"columns":["role"],"types":["text"],"values":[["admin"]]}]}`)
+		default:
+			_, _ = io.WriteString(w, `{"results":[{"columns":["role"],"types":["text"],"values":[["owner"]]}]}`)
+		}
+	}))
+	defer node.Close()
+	small, err := rq.Open(node.URL)
+	require.NoError(t, err)
+	h := &Handlers{Store: store.Store{DB: small}, Queue: bus, Clock: clk,
+		Sessions: &sess.Manager{Cache: cache, Users: db, Signer: noSigner{}, Queue: bus, Clock: clk, Settings: noSettings{}}}
+	require.Error(t, h.change(context.Background(), actor, user, domain.RoleReader))
+	sent := bus.Sent("odin.heimdall.member.role_changed")
+	require.Len(t, sent, 1)
+	require.JSONEq(t, `{"user":"`+user+`","before":"admin","after":"reader"}`, string(sent[0].Data))
+}
