@@ -199,6 +199,18 @@ func (s Store) Password(ctx context.Context, user string) (string, bool, error) 
 	return hash, given != 0, err
 }
 
+// PasswordGiven tells whether somebody else set the password. It is for a browser that is signed in already, which can
+// come back without a leader too. The mark is made with the account, so before there is a sign-in to keep.
+func (s Store) PasswordGiven(ctx context.Context, user string) (bool, error) {
+	rows, err := s.lasting(ctx, rq.Stmt{SQL: `SELECT ` + isGiven, Args: []any{user}})
+	if err != nil || !rows.Next() {
+		return false, err
+	}
+	var given int64
+	err = rows.Scan(&given)
+	return given != 0, err
+}
+
 const isGiven = `EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ? AND set_by_other = 1)`
 
 // raiseIfGiven raises the time of signinChanged for a user whose password somebody else set. It stands before the write
@@ -226,7 +238,7 @@ func (s Store) ReplaceGivenPassword(ctx context.Context, user, hash string, now 
 
 // DropGivenPassword removes a password that somebody else set. Most users have none, so it reads before it writes.
 func (s Store) DropGivenPassword(ctx context.Context, user string) error {
-	_, given, err := s.Password(ctx, user)
+	given, err := s.PasswordGiven(ctx, user)
 	if err != nil || !given {
 		return err
 	}

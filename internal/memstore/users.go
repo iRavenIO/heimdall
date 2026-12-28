@@ -82,6 +82,13 @@ func (u *Users) Password(_ context.Context, user string) (string, bool, error) {
 	return u.Hashes[user], u.Given[user], nil
 }
 
+// PasswordGiven is as store.Store has it.
+func (u *Users) PasswordGiven(_ context.Context, user string) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.Given[user], nil
+}
+
 // ReplaceGivenPassword is as store.Store has it.
 func (u *Users) ReplaceGivenPassword(_ context.Context, user, hash string, _ time.Time) (bool, error) {
 	u.mu.Lock()
