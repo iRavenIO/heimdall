@@ -14,7 +14,8 @@ var keyScopes = func() map[string][]string {
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
-		"heimdall.groups.write", "act_for_user", "vor.content.read", "vor.export"} {
+		"heimdall.groups.write", "act_for_user", "vor.content.read", "vor.export",
+		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control"} {
 		m[s] = top
 	}
 	for _, s := range []string{"heimdall.users.read", "odin.events.read",

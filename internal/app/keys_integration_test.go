@@ -193,6 +193,19 @@ func TestKey_ScopesOfVor(t *testing.T) {
 	require.Equal(t, made, w.keyRows())
 }
 
+func TestKey_ScopesOfGleipnir(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	for _, scope := range []string{"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control"} {
+		body := `{"name":"n","scopes":["huginn.call","` + scope + `"]}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		w.makeKey(owner, body)
+		w.makeKey(admin, body)
+	}
+}
+
 func TestKey_RoleReadAtTheWrite(t *testing.T) {
 	w, developer, token := newKeys(t)
 	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)

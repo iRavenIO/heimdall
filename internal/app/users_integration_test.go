@@ -594,7 +594,7 @@ func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	w := accounts(t)
 	a := w.account()
 	for _, scope := range []string{"act_for_user", "heimdall.users.read", "heimdall.members.write", "saga.traces.read", "muninn.shared.read", "vor.records.read",
-		"vor.export", "vor.senders.write", "vor.records.delete", "nothing"} {
+		"vor.export", "vor.senders.write", "vor.records.delete", "gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", "nothing"} {
 		w.refused(w.post(me+"/keys", a.token, `{"name":"k","scopes":["huginn.call","`+scope+`"]}`), 400, "invalid_request")
 	}
 	_, secret := w.ownKey(a.token, `{"name":"k"}`)
