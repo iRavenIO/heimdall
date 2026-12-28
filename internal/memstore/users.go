@@ -75,6 +75,37 @@ func (u *Users) PasswordHash(_ context.Context, user string) (string, error) {
 	return u.Hashes[user], nil
 }
 
+// Password is as store.Store has it.
+func (u *Users) Password(_ context.Context, user string) (string, bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.Hashes[user], u.Given[user], nil
+}
+
+// ReplaceGivenPassword is as store.Store has it.
+func (u *Users) ReplaceGivenPassword(_ context.Context, user, hash string, _ time.Time) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.Given[user] || u.Facts.Users[user].Status != domain.StatusActive {
+		return false, nil
+	}
+	u.Hashes[user] = hash
+	u.raise(user, true)
+	delete(u.Given, user)
+	return true, nil
+}
+
+// DropGivenPassword is as store.Store has it.
+func (u *Users) DropGivenPassword(_ context.Context, user string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.Given[user] {
+		delete(u.Given, user)
+		delete(u.Hashes, user)
+	}
+	return nil
+}
+
 // ResetPassword is as store.Store has it.
 func (u *Users) ResetPassword(ctx context.Context, user, hash string, now time.Time) error {
 	return u.SetPassword(ctx, user, hash, now, true)
@@ -85,7 +116,8 @@ func (u *Users) SetPassword(_ context.Context, user, hash string, _ time.Time, m
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.Hashes[user] = hash
-	u.raise(user, mailbox)
+	u.raise(user, mailbox || u.Given[user])
+	delete(u.Given, user)
 	return nil
 }
 

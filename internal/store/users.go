@@ -139,7 +139,7 @@ func (s Store) join(user, group string, at int64, cond string, args ...any) rq.S
 	}
 }
 
-// AddUser makes a user for the panel: with the password when one is given, attributes and groups.
+// AddUser makes a user for the panel: with the password when one is given, marked as set by somebody else, attributes and groups.
 func (s Store) AddUser(ctx context.Context, u domain.User, hash, attributes string, groups []string, a Actor, now time.Time) (bool, error) {
 	at := now.UnixMilli()
 	var verified any
@@ -155,7 +155,7 @@ func (s Store) AddUser(ctx context.Context, u domain.User, hash, attributes stri
 	}}
 	if hash != "" {
 		stmts = append(stmts, rq.Stmt{
-			SQL:  `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at) SELECT ?, ?, ?, ? WHERE ` + made,
+			SQL:  `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at, set_by_other) SELECT ?, ?, ?, ?, 1 WHERE ` + made,
 			Args: []any{u.ID, s.Tenant, hash, at, u.ID},
 		})
 	}

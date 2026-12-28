@@ -27,6 +27,7 @@ const Life = 10 * time.Minute
 const (
 	FirstFactor  = "first_factor"
 	SecondFactor = "second_factor"
+	NewPassword  = "new_password"
 	VerifyEmail  = "verify_email"
 	Consent      = "consent"
 	Ready        = "ready"
@@ -86,7 +87,9 @@ type Transaction struct {
 	AuthTime  int64    `json:"auth_time"` // milliseconds, when the first factor passed
 	// Proven is when the person proved who they are, in milliseconds, if AuthTime does not say it: by the word of a
 	// provider, or by the time-based code after it.
-	Proven      int64  `json:"proven,omitempty"`
+	Proven int64 `json:"proven,omitempty"`
+	// Given says that the password which passed was set by somebody else. Only a new one takes it away.
+	Given       bool   `json:"given,omitempty"`
 	AddressNorm string `json:"address_norm"`
 	Invite      string `json:"invite"`
 	// NoVerify marks a registration that made no account: no token can complete it.
@@ -106,6 +109,8 @@ type Transaction struct {
 type Facts interface {
 	User(ctx context.Context, id string) (domain.User, bool, error)
 	HasTOTP(ctx context.Context, user string) (bool, error)
+	// DropGivenPassword removes a password that somebody else set.
+	DropGivenPassword(ctx context.Context, user string) error
 	SignInClient(ctx context.Context, id string) (domain.SignInClient, bool, error)
 	ConsentScopes(ctx context.Context, user, client string) ([]string, error)
 	SetConsent(ctx context.Context, user, client string, scopes []string, now time.Time) error
@@ -285,6 +290,10 @@ func (m *Manager) advance(ctx context.Context, t *Transaction) error {
 			return nil
 		}
 	}
+	if t.Given {
+		t.State = NewPassword
+		return nil
+	}
 	if !u.Verified && m.Settings.Bool("heimdall.signin.require_verified_email") {
 		t.State = VerifyEmail
 		return nil
@@ -334,6 +343,34 @@ func (m *Manager) Passed(ctx context.Context, id, user string, at time.Time, amr
 func (m *Manager) PassedElsewhere(ctx context.Context, id, user string, at time.Time, proven int64, amr ...string) (Transaction, error) {
 	return m.move(ctx, id, FirstFactor, func(t *Transaction) error {
 		t.User, t.AMR, t.AuthTime, t.Proven = user, slices.Clone(amr), at.UnixMilli(), proven
+		return m.advance(ctx, t)
+	}, m.ownWay(ctx))
+}
+
+// PassedByPassword is Passed for a password. given says that somebody else set it, and is read together with the hash that
+// was compared.
+func (m *Manager) PassedByPassword(ctx context.Context, id, user string, at time.Time, given bool) (Transaction, error) {
+	return m.move(ctx, id, FirstFactor, func(t *Transaction) error {
+		t.User, t.AMR, t.AuthTime, t.Given = user, []string{"pwd"}, at.UnixMilli(), given
+		return m.advance(ctx, t)
+	})
+}
+
+// ownWay removes a password that somebody else set, once the person got in by a way of their own.
+func (m *Manager) ownWay(ctx context.Context) func(Transaction) error {
+	return func(t Transaction) error {
+		if t.State == SecondFactor || slices.Contains(t.AMR, "pwd") {
+			return nil
+		}
+		return m.Facts.DropGivenPassword(ctx, t.User)
+	}
+}
+
+// PasswordChosen records that a new password took the place of the given one, and advances. at is a time after the user's
+// sessions were ended for it.
+func (m *Manager) PasswordChosen(ctx context.Context, id string, at time.Time) (Transaction, error) {
+	return m.move(ctx, id, NewPassword, func(t *Transaction) error {
+		t.Given, t.AuthTime = false, at.UnixMilli()
 		return m.advance(ctx, t)
 	})
 }
@@ -412,7 +449,7 @@ func (m *Manager) SecondPassed(ctx context.Context, id string) (Transaction, err
 	return m.move(ctx, id, SecondFactor, func(t *Transaction) error {
 		t.AMR, t.Proven = append(t.AMR, "mfa"), m.Clock.Now().UnixMilli()
 		return m.advance(ctx, t)
-	})
+	}, m.ownWay(ctx))
 }
 
 // Verified records that user's address was verified, and advances. The transaction must be that user's.

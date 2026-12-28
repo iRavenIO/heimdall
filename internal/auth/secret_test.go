@@ -76,6 +76,13 @@ var takingRoutes = map[string]taking{
 		f.users.Facts.TOTP[u.ID] = true
 		return f.secondWait(t, u), plain(map[string]any{"code": "000000"})
 	},
+	"POST /heimdall/v1/signin/new-password": func(t *testing.T, f *fixture) (string, func() map[string]any) {
+		u := f.person(t, "active", true)
+		f.users.Given[u.ID] = true
+		a := f.signIn(t, u.Email, password)
+		require.Equal(t, "new_password", a.text("state"), a.raw)
+		return a.text("transaction"), plain(map[string]any{"password": newPassword})
+	},
 }
 
 func withWay(flag string, fields map[string]any) taking {

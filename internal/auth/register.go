@@ -35,6 +35,8 @@ type Users interface {
 	User(ctx context.Context, id string) (domain.User, bool, error)
 	UserByAddress(ctx context.Context, norm string) (domain.User, bool, error)
 	PasswordHash(ctx context.Context, user string) (string, error)
+	Password(ctx context.Context, user string) (hash string, given bool, err error)
+	ReplaceGivenPassword(ctx context.Context, user, hash string, now time.Time) (bool, error)
 	SetPassword(ctx context.Context, user, hash string, now time.Time, mailbox bool) error
 	ResetPassword(ctx context.Context, user, hash string, now time.Time) error
 	Rehash(ctx context.Context, user, old, hash string, now time.Time) error

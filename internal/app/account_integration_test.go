@@ -576,6 +576,83 @@ func TestToken_AddedAfterAMailedCode(t *testing.T) {
 	require.Equal(t, raised, claimsOf(t, w.signIn(a.id))["identities_changed_at"])
 }
 
+// An account that is made with a password, from the panel to the claim in the token.
+func TestGivenPassword_FirstSignIn(t *testing.T) {
+	w := accounts(t)
+	ctx := context.Background()
+	address := strings.ToLower(ids.New("n")) + "@test.invalid"
+	owner := w.signIn(w.person("owner"))
+	made := w.call("POST", usersPath, owner, `{"email":"`+address+`","display_name":"N","email_verified":true,"password":"`+passWord+`"}`)
+	require.Equal(t, 201, made.status, made.raw)
+	user := made.body["id"].(string)
+	waits := func() any {
+		got := w.call("GET", usersPath+"/"+user, owner, "")
+		require.Equal(t, 200, got.status, got.raw)
+		return got.body["sign_in"].(map[string]any)["password_given"]
+	}
+	require.Equal(t, true, waits())
+	at := func(path string, start map[string]any, more ...string) reply {
+		body := map[string]any{"transaction": start["transaction"], "transaction_secret": start["transaction_secret"]}
+		for i := 0; i < len(more); i += 2 {
+			body[more[i]] = more[i+1]
+		}
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		return w.post("/heimdall/v1/signin/"+path, "", string(b))
+	}
+	passed := func(password, state string) map[string]any {
+		start := w.post("/heimdall/v1/signin/start", "", `{"client_id":"cli_draupnir"}`)
+		require.Equal(t, 200, start.status, start.raw)
+		got := at("password", start.body, "email", address, "password", password)
+		require.Equal(t, state, got.body["state"], got.raw)
+		return start.body
+	}
+	one, two := passed(passWord, "new_password"), passed(passWord, "new_password")
+	w.refused(at("finish", one), 403, "new_password_required")
+	require.Equal(t, 400, at("new-password", one, "password", passWord).status)
+	require.Equal(t, true, waits())
+
+	w.clk.Add(time.Second)
+	raised := float64(w.clk.Now().UnixMilli())
+	const own, late = "a password of their own", "a password that comes late"
+	got := at("new-password", one, "password", own)
+	require.Equal(t, "ready", got.body["state"], got.raw)
+	w.refused(at("new-password", two, "password", late), 410, "transaction_expired")
+	w.refused(at("finish", two), 403, "new_password_required")
+	done := at("finish", one)
+	require.Equal(t, 200, done.status, done.raw)
+	require.Equal(t, raised, claimsOf(t, done.body["access_token"].(string))["identities_changed_at"])
+	require.Equal(t, false, waits())
+	passed(own, "ready")
+
+	// The statement alone: of two one is written, a password of one's own is not replaced, and a reset takes the mark.
+	mark := func(on int) { w.exec(`UPDATE heimdall_password SET set_by_other = ? WHERE user_id = ?`, on, user) }
+	replace := func(hash string) bool {
+		ok, err := w.store.ReplaceGivenPassword(ctx, user, hash, w.clk.Now())
+		require.NoError(t, err)
+		return ok
+	}
+	require.False(t, replace("h1"))
+	mark(1)
+	require.True(t, replace("h2"))
+	require.False(t, replace("h3"))
+	require.NoError(t, w.store.DropGivenPassword(ctx, user))
+	hash, given, err := w.store.Password(ctx, user)
+	require.NoError(t, err)
+	require.Equal(t, "h2", hash)
+	require.False(t, given)
+	mark(1)
+	require.NoError(t, w.store.Rehash(ctx, user, "h2", "h4", w.clk.Now()))
+	require.Equal(t, true, waits(), "a stronger hash of the same password")
+	require.NoError(t, w.store.ResetPassword(ctx, user, "h5", w.clk.Now()))
+	require.Equal(t, false, waits())
+	mark(1)
+	require.NoError(t, w.store.DropGivenPassword(ctx, user))
+	hash, _, err = w.store.Password(ctx, user)
+	require.NoError(t, err)
+	require.Empty(t, hash)
+}
+
 // Each way that lets an identity go, and nothing else.
 func TestLastSigninMethod_Identity(t *testing.T) {
 	w := accounts(t)

@@ -8,6 +8,7 @@ func init() {
 	errs.Register("invalid_grant", 401, "The code or the refresh token is wrong, used or expired.")
 	errs.Register("second_factor_required", 401, "The sign-in waits for the second factor.")
 	errs.Register("email_not_verified", 403, "The sign-in waits for the address to be verified.")
+	errs.Register("new_password_required", 403, "Somebody else set this password. Choose your own on the sign-in page of this installation.")
 	errs.Register("password_required", 403, "The password of the account is asked for.")
 	errs.Register("registration_closed", 403, "Registration is closed.")
 	errs.Register("domain_not_allowed", 403, "The address's domain is not allowed.")

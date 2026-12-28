@@ -145,13 +145,14 @@ type Facts struct {
 	mu       sync.Mutex
 	Users    map[string]domain.User
 	TOTP     map[string]bool
+	Given    map[string]bool // users whose password somebody else set
 	Clients  map[string]domain.SignInClient
 	Consents map[string][]string // by user and client, with a space between
 }
 
 // NewFacts makes an empty one.
 func NewFacts() *Facts {
-	return &Facts{Users: map[string]domain.User{}, TOTP: map[string]bool{}, Clients: map[string]domain.SignInClient{},
+	return &Facts{Users: map[string]domain.User{}, TOTP: map[string]bool{}, Given: map[string]bool{}, Clients: map[string]domain.SignInClient{},
 		Consents: map[string][]string{}}
 }
 
@@ -168,6 +169,14 @@ func (f *Facts) HasTOTP(_ context.Context, user string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.TOTP[user], nil
+}
+
+// DropGivenPassword is as store.Store has it.
+func (f *Facts) DropGivenPassword(_ context.Context, user string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.Given, user)
+	return nil
 }
 
 // SignInClient is as store.Store has it.

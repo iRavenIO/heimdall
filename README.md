@@ -39,6 +39,20 @@ The program has three services, `auth`, `members` and `keys`; each is started on
 
 The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes no file.
 
+## Accounts made for others
+
+`POST /heimdall/v1/users` makes an account for a person.
+
+- **Better without a password.** The person gets a link by mail and chooses their own. This needs a mail server.
+- With a password, that password is good for one thing: choosing a new one at the first sign-in. Until then there is no session and no token. `sign_in.password_given` in `GET /heimdall/v1/users/{id}` says that it still waits. It is removed when the person first gets in by another way.
+- **This does not prove who did the first sign-in.** Whoever made the account can do it and choose the password. The person then notices that the password they were given does not work. So ask the person before you confirm such an account.
+- A script cannot sign in with such an account. A program uses a key.
+- An application with its own sign-in screens sees the state `new_password`. One that does not know it and calls `signin/finish` gets `new_password_required`, with a sentence to show: the person chooses the password on the sign-in page of the installation, and then signs in to the application.
+- Of an account from before migration `0008` it is not known who set the password. It is not touched.
+- **While old and new copies run side by side** during an upgrade, an old copy lets a given password in, and an account that it makes gets no mark. A session that it began goes on until it ends by itself. Who chooses a password through an old copy is asked for another one later, or loses it when they next get in by another way; a link for a forgotten password helps. So make no accounts for others during an upgrade.
+
+The first owner is asked for nothing: that password is their own.
+
 ## Strong keys
 
 Products decide by group and by attribute who may do what. A key with `heimdall.users.write` changes the groups and attributes of people, and one with `heimdall.groups.write` makes and removes groups. **So a key with one of these scopes decides over access by group and attribute in every product, and is as strong as an administrator there.** This is meant so.
