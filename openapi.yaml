@@ -1649,7 +1649,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user and saga.ingest; huginn.call when left out. saga.ingest sends records of calls and reads nothing; no application may have it" }, expires_at: { type: string } } }
+            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user, saga.ingest and vor.send; huginn.call when left out. saga.ingest sends records of calls, vor.send the records of a device, and neither reads content; no application may have them" }, expires_at: { type: string } } }
       responses:
         "201":
           description: The key, with its secret once.
