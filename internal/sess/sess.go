@@ -111,6 +111,7 @@ type New struct {
 	User, Client string
 	AMR          []string
 	AuthTime     time.Time
+	Proven       int64  // as in provenAt, 0 when AuthTime says it
 	UA           string // a family such as "Chrome on macOS"
 	Scopes       []string
 	// ByMark says that Scopes come from the mark of the client and not from the user's consent. Such a session does
@@ -134,6 +135,7 @@ type session struct {
 	ExpiresAt int64    `json:"expires_at"`
 	AMR       []string `json:"amr"`
 	AuthTime  int64    `json:"auth_time"`
+	Proven    int64    `json:"proven,omitempty"` // as in New
 	UA        string   `json:"ua"`
 	Scopes    []string `json:"scopes"`
 	Gen       int      `json:"gen"`
@@ -255,7 +257,7 @@ func (m *Manager) begin(ctx context.Context, in New) (string, session, domain.Ac
 	}
 	now := m.Clock.Now()
 	s := session{User: in.User, Client: in.Client, CreatedAt: now.UnixMilli(), LastSeen: now.UnixMilli(),
-		ExpiresAt: now.Add(m.maxLife()).UnixMilli(), AMR: in.AMR, AuthTime: in.AuthTime.UnixMilli(), UA: in.UA, Scopes: in.Scopes, Gen: 1,
+		ExpiresAt: now.Add(m.maxLife()).UnixMilli(), AMR: in.AMR, AuthTime: in.AuthTime.UnixMilli(), Proven: in.Proven, UA: in.UA, Scopes: in.Scopes, Gen: 1,
 		ByMark: in.ByMark}
 	return ids.New(domain.PrefixSession), s, account, nil
 }
@@ -378,10 +380,26 @@ type Info struct {
 	User, Client string
 	AMR, Scopes  []string
 	AuthTime     time.Time
+	// Proven is when the person last proved who they are, zero when that is not known. It is told by whoever
+	// checked them: Heimdall, or the provider. AuthTime is when Heimdall took the sign-in.
+	Proven time.Time
+}
+
+// provenAt gives Info.Proven in milliseconds, 0 for not known. What a provider said is in proven. When it said
+// nothing, or an older release wrote the sign-in, the time is not known, unless a time-based code followed.
+func provenAt(amr []string, authTime, proven int64) int64 {
+	if proven == 0 && (!slices.Contains(amr, "sso") || slices.Contains(amr, "mfa")) {
+		return authTime
+	}
+	return proven
 }
 
 func (s session) info() Info {
-	return Info{User: s.User, Client: s.Client, AMR: s.AMR, Scopes: s.Scopes, AuthTime: time.UnixMilli(s.AuthTime)}
+	i := Info{User: s.User, Client: s.Client, AMR: s.AMR, Scopes: s.Scopes, AuthTime: time.UnixMilli(s.AuthTime)}
+	if at := provenAt(s.AMR, s.AuthTime, s.Proven); at != 0 {
+		i.Proven = time.UnixMilli(at)
+	}
+	return i
 }
 
 // Session reads a live session.
@@ -506,8 +524,9 @@ func (m *Manager) RevokeToken(ctx context.Context, token, client string) error {
 type Browser struct {
 	User      string   `json:"user"`
 	AMR       []string `json:"amr"`
-	AuthTime  int64    `json:"auth_time"`  // milliseconds
-	ExpiresAt int64    `json:"expires_at"` // milliseconds
+	AuthTime  int64    `json:"auth_time"`        // milliseconds
+	Proven    int64    `json:"proven,omitempty"` // as in New
+	ExpiresAt int64    `json:"expires_at"`       // milliseconds
 }
 
 // Browser reads the sign-in that a cookie names. There is none when the user is not active, or their sessions
@@ -534,7 +553,7 @@ func (m *Manager) Browser(ctx context.Context, cookie string) (Browser, bool, er
 
 // SetBrowser keeps a browser's sign-in under a new value, ending the one the old cookie names. It ends max_days
 // after the first factor, however often it is written again. A life of nothing means that none was made.
-func (m *Manager) SetBrowser(ctx context.Context, old, user string, amr []string, authTime time.Time) (string, time.Duration, error) {
+func (m *Manager) SetBrowser(ctx context.Context, old, user string, amr []string, authTime time.Time, proven int64) (string, time.Duration, error) {
 	if err := m.EndBrowser(ctx, old); err != nil {
 		return "", 0, err
 	}
@@ -548,7 +567,7 @@ func (m *Manager) SetBrowser(ctx context.Context, old, user string, amr []string
 		return "", 0, err
 	}
 	return cookie, life, m.set(ctx, key("bs", hash(cookie)),
-		Browser{User: user, AMR: amr, AuthTime: authTime.UnixMilli(), ExpiresAt: expires.UnixMilli()}, life)
+		Browser{User: user, AMR: amr, AuthTime: authTime.UnixMilli(), Proven: proven, ExpiresAt: expires.UnixMilli()}, life)
 }
 
 // EndBrowser forgets the sign-in that a cookie names.
@@ -838,6 +857,11 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 	own, products := domain.OwnApplication(s.Client), false
 	if own {
 		claims["first_party"] = true
+		// Seconds, as in the OpenID token. A renewal is no proof and does not move it. Null says that it is not known.
+		claims["auth_time"] = nil
+		if at := s.info().Proven; !at.IsZero() {
+			claims["auth_time"] = at.Unix()
+		}
 		if account.IdentitiesChanged != nil {
 			claims["identities_changed_at"] = *account.IdentitiesChanged
 		}

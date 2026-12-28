@@ -305,7 +305,7 @@ func TestRevoke_CallerGoneAtAnyStep(t *testing.T) {
 func TestLogout_CallerGoneAtAnyStep(t *testing.T) {
 	for at := 1; ; at++ {
 		f := build(t)
-		cookie, _, err := f.sessions.SetBrowser(ctx, "", f.user, []string{"pwd"}, f.clk.Now())
+		cookie, _, err := f.sessions.SetBrowser(ctx, "", f.user, []string{"pwd"}, f.clk.Now(), 0)
 		require.NoError(t, err)
 		r := httptest.NewRequest(http.MethodGet, "/heimdall/logout", nil)
 		r.Header.Set("X-Forwarded-For", "203.0.113.7")

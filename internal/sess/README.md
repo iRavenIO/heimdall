@@ -34,6 +34,11 @@ Makes, renews and revokes sessions, their access and refresh tokens, and a brows
   - Where a second person matters, leave mailed codes off, as they are by default, and let people sign in with a passkey or with a provider that asks for a second factor. If mailed codes must be on, each of these people needs a time-based code in Heimdall: it is asked for after a mailed code too.
   - It does not tell of an account that was made with a password. Who made it knows that password until the person changes it. Make the accounts of such people without a password: they get a link by mail and choose their own.
   - It does not tell of a removal or a reset before migration `0007`, or by a copy of the release before while an upgrade runs.
+- A token of the platform's own applications says in `auth_time` when the person last proved who they are, in **seconds** since 1970. `identities_changed_at` is in milliseconds.
+  - The time is the one that whoever checked the person states. For a password, a passkey, a mailed code and a time-based code that is Heimdall. For a provider it is the provider's own `auth_time` (up to a minute ahead of our clock counts as now, more is not known), unless a time-based code of Heimdall followed.
+  - **`null` says that the time is not known, which is not the same as old.** A token without the claim is one of an older release, or of another application. A service that needs a recent sign-in refuses all of these, and can say which it was. It never takes `iat` in its place: that is the last renewal.
+  - A renewal does not move it. A session made from the browser's kept sign-in has the time of that sign-in. The OpenID token of a session says the same time, and leaves the claim out when it is not known.
+  - A service that wants a new sign-in refuses with `forbidden` and the reason `sign_in_again`. The page sends the person to `/heimdall/authorize` with `prompt=login`, which does not use the kept sign-in. Afterwards the page compares the user, since somebody else may have signed in.
 - A token over 4096 bytes goes without `attrs`. If it is still too long, none is given.
 - A session made `ByMark` has scopes that no user was asked about. `Create` looks for the mark again at its end, and `Renew` ends the session when the mark is gone.
 - An event that cannot be published does not fail the call.

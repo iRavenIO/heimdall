@@ -286,7 +286,10 @@ func (h *Handlers) identity(ctx context.Context, client, nonce string, info sess
 	}
 	now := h.Clock.Now().Unix()
 	claims := jwt.MapClaims{"iss": h.issuer(), "sub": u.ID, "aud": client, "iat": now, "exp": now + seconds,
-		"auth_time": info.AuthTime.Unix(), "amr": info.AMR}
+		"amr": info.AMR}
+	if !info.Proven.IsZero() {
+		claims["auth_time"] = info.Proven.Unix()
+	}
 	if nonce != "" {
 		claims["nonce"] = nonce
 	}

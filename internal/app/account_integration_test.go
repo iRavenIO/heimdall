@@ -289,7 +289,7 @@ func TestMe_Password(t *testing.T) {
 	ctx := context.Background()
 	a := w.account()
 	other, otherRefresh, _ := w.session(a.id, 0)
-	browser, _, err := w.sessions.SetBrowser(ctx, "", a.id, []string{"pwd"}, w.clk.Now())
+	browser, _, err := w.sessions.SetBrowser(ctx, "", a.id, []string{"pwd"}, w.clk.Now(), 0)
 	require.NoError(t, err)
 	w.refused(w.post(me+"/password", a.token, `{"new":"another long password"}`), 401, "invalid_credentials")
 	w.refused(w.post(me+"/password", a.token, `{"current":"wrong","new":"another long password"}`), 401, "invalid_credentials")
@@ -616,7 +616,7 @@ func TestDeleteUser_LeavesNoPersonalValue(t *testing.T) {
 	a, personal := w.filled()
 	other := w.account()
 	link := w.link()
-	browser, _, err := w.sessions.SetBrowser(ctx, "", a.id, []string{"pwd"}, w.clk.Now())
+	browser, _, err := w.sessions.SetBrowser(ctx, "", a.id, []string{"pwd"}, w.clk.Now(), 0)
 	require.NoError(t, err)
 	before := w.everything() + w.spy.held()
 	for _, v := range personal[:4] {
@@ -760,11 +760,38 @@ func TestVerify_ChangeNeedsTheUser(t *testing.T) {
 	w.refused(w.post("/heimdall/v1/register/verify", b.token, body), 403, "password_required")
 	require.Equal(t, a.email, w.call("GET", me, a.token, "").body["email"])
 	cookie := func(user string) string {
-		browser, _, err := w.sessions.SetBrowser(context.Background(), "", user, []string{"pwd"}, w.clk.Now())
+		browser, _, err := w.sessions.SetBrowser(context.Background(), "", user, []string{"pwd"}, w.clk.Now(), 0)
 		require.NoError(t, err)
 		return "__Host-odin_sso=" + browser
 	}
 	w.refused(w.call("POST", "/heimdall/v1/register/verify", "", body, "Origin", w.base, "Cookie", cookie(b.id)), 403, "password_required")
 	require.Equal(t, 204, w.call("POST", "/heimdall/v1/register/verify", "", body, "Origin", w.base, "Cookie", cookie(a.id)).status)
 	require.Equal(t, "moved@test.invalid", w.call("GET", me, a.token, "").body["email"])
+}
+
+// The time of the proof stays through the cache and through every renewal, in one that a provider told and in our own.
+func TestToken_AuthTimeStays(t *testing.T) {
+	w := accounts(t)
+	ctx, a := context.Background(), w.account()
+	told := w.clk.Now().Add(-time.Hour)
+	for name, c := range map[string]struct {
+		in   sess.New
+		want any
+	}{
+		"password":            {sess.New{AMR: []string{"pwd"}}, float64(w.clk.Now().Unix())},
+		"provider":            {sess.New{AMR: []string{"sso"}, Proven: told.UnixMilli()}, float64(told.Unix())},
+		"provider, not known": {sess.New{AMR: []string{"sso"}}, nil},
+	} {
+		c.in.User, c.in.Client, c.in.AuthTime, c.in.Scopes = a.id, "cli_yggdrasil", w.clk.Now(), []string{"openid"}
+		got, err := w.sessions.Create(ctx, c.in)
+		require.NoError(t, err)
+		require.Equal(t, c.want, claimsOf(t, got.Access)["auth_time"], name)
+		for range 2 {
+			w.clk.Add(time.Minute)
+			got, err = w.sessions.Renew(ctx, got.Refresh, "cli_yggdrasil")
+			require.NoError(t, err)
+			require.Equal(t, c.want, claimsOf(t, got.Access)["auth_time"], name)
+		}
+		w.clk.Add(-2 * time.Minute)
+	}
 }
