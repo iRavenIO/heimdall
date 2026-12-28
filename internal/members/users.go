@@ -51,7 +51,7 @@ func (h *Handlers) userRoutes(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/users", h.listUsers, read)
 	rt.Handle("GET /heimdall/v1/users/{id}", h.showUser, read)
 	// No httpx.Idempotent: the answer, with an address in it, would be kept in the cache.
-	rt.Handle("POST /heimdall/v1/users", h.addUser, authz.Rule{Permission: usersCreate})
+	rt.Handle("POST /heimdall/v1/users", h.Sessions.Giving(h.addUser), authz.Rule{Permission: usersCreate})
 	rt.Handle("PATCH /heimdall/v1/users/{id}", h.changeUser, authz.Rule{Permission: usersWrite, Narrow: attributeWrite})
 	rt.Handle("DELETE /heimdall/v1/users/{id}", h.removeUser, authz.Rule{Permission: usersDelete})
 	rt.Handle("GET /heimdall/v1/users/{id}/sessions", h.userSessions, read)
@@ -398,6 +398,12 @@ func (h *Handlers) changeUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := decodeUpTo(r, &in, maxUserBody); err != nil {
 		return err
+	}
+	// Groups and attributes give rights in the products, and a suspended user may come in again. The rest takes away.
+	if in.Groups != nil || len(in.Attributes) > 0 || in.Status != nil && *in.Status == domain.StatusActive {
+		if err := h.Sessions.Proved(r); err != nil {
+			return err
+		}
 	}
 	ctx := r.Context()
 	who := credential.From(ctx)

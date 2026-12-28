@@ -3,6 +3,7 @@ package keys
 
 import (
 	"github.com/iRavenIO/heimdall/internal/publish"
+	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/authz"
 	"github.com/iRavenIO/odin/pkg/cache"
@@ -21,6 +22,7 @@ type Handlers struct {
 	Queue    queue.Publisher
 	Settings Settings
 	Clock    clock.Clock
+	Sessions *sess.Manager
 }
 
 // Register adds the service's routes, each with its permission.
@@ -30,7 +32,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/keys", h.list, read)
 	rt.Handle("GET /heimdall/v1/keys/{id}", h.one, read)
 	// No httpx.Idempotent here: it would keep the answer, and with it the secret, in the cache.
-	rt.Handle("POST /heimdall/v1/keys", h.create, write)
+	rt.Handle("POST /heimdall/v1/keys", h.Sessions.Giving(h.create), write)
 	rt.Handle("DELETE /heimdall/v1/keys/{id}", h.remove, write)
 	rt.Handle("GET /heimdall/v1/key-scopes", h.scopes, read)
 	rt.Handle("GET /heimdall/v1/key-clients", h.listClients, read)

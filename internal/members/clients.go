@@ -39,10 +39,10 @@ func (h *Handlers) clientRoutes(rt *authz.Router) {
 	read, write := authz.Rule{Permission: "heimdall.config.read"}, authz.Rule{Permission: "heimdall.config.write"}
 	rt.Handle("GET /heimdall/v1/clients", h.listClients, read)
 	// No httpx.Idempotent: the answer has the secret and would be kept in the cache.
-	rt.Handle("POST /heimdall/v1/clients", h.addClient, write)
-	rt.Handle("PATCH /heimdall/v1/clients/{id}", h.changeClient, write)
+	rt.Handle("POST /heimdall/v1/clients", h.Sessions.Giving(h.addClient), write)
+	rt.Handle("PATCH /heimdall/v1/clients/{id}", h.Sessions.Giving(h.changeClient), write)
 	rt.Handle("DELETE /heimdall/v1/clients/{id}", h.removeClient, write)
-	rt.Handle("POST /heimdall/v1/clients/{id}/secret", h.newClientSecret, write)
+	rt.Handle("POST /heimdall/v1/clients/{id}/secret", h.Sessions.Giving(h.newClientSecret), write)
 }
 
 type clientBody struct {

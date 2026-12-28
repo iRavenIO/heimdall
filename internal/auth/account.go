@@ -37,6 +37,7 @@ const (
 // Accounts is what a user's own account reads and writes of the database.
 type Accounts interface {
 	RoleOf(ctx context.Context, user string) (string, error)
+	SignInWays(ctx context.Context, user string) (store.SignInWays, error)
 	Profile(ctx context.Context, user string) (domain.Profile, error)
 	SetProfile(ctx context.Context, user, name, locale string, now time.Time) error
 	Identities(ctx context.Context, user string) ([]domain.LinkedIdentity, error)
@@ -230,8 +231,8 @@ func (h *Handlers) changePassword(w http.ResponseWriter, r *http.Request) error 
 		if err := h.knows(ctx, m.user.ID, in.Current); err != nil {
 			return err
 		}
-	} else if m.fresh <= 0 {
-		return signInAgain()
+	} else if err := h.proof(ctx, m, "password"); err != nil {
+		return err
 	}
 	hash, err := h.Hasher.Hash(ctx, in.New)
 	if err != nil {
@@ -274,8 +275,10 @@ func (h *Handlers) changeEmail(w http.ResponseWriter, r *http.Request) error {
 		if err := h.knows(ctx, m.user.ID, in.Password); err != nil {
 			return err
 		}
-	case m.fresh <= 0:
-		return signInAgain()
+	default:
+		if err := h.proof(ctx, m, "email"); err != nil {
+			return err
+		}
 	}
 	if !mailSetUp(h.Settings) {
 		return errs.New("invalid_request", map[string]any{"reason": "mail_not_set_up"})
@@ -378,7 +381,7 @@ func (h *Handlers) removeIdentity(w http.ResponseWriter, r *http.Request) error 
 	if !slices.ContainsFunc(all, func(i domain.LinkedIdentity) bool { return i.ID == id }) {
 		return errs.New("not_found")
 	}
-	if _, err := h.recent(r, m); err != nil {
+	if _, err := h.recent(r, m, "identity_removed"); err != nil {
 		return err
 	}
 	removed, err := h.Accounts.DeleteIdentity(ctx, m.user.ID, id, Ways(h.Settings), h.Clock.Now())
@@ -479,8 +482,8 @@ func (h *Handlers) addOwnKey(w http.ResponseWriter, r *http.Request) error {
 	if !h.Settings.Bool(userKeysOn) {
 		return errs.New("forbidden", map[string]any{"reason": "user_keys_off"})
 	}
-	if m.fresh <= 0 {
-		return signInAgain()
+	if err := h.proof(ctx, m, "key_added"); err != nil {
+		return err
 	}
 	name, ok := nameOf(in.Name)
 	if !ok {
@@ -662,8 +665,10 @@ func (h *Handlers) deleteMe(w http.ResponseWriter, r *http.Request) error {
 			if err := h.knows(ctx, u.ID, in.Password); err != nil {
 				return err
 			}
-		case info.AuthTime.Add(fresh).Sub(h.Clock.Now()) <= 0:
-			return signInAgain()
+		default:
+			if err := h.proof(ctx, h.meNow(u, c.Session, info), "account_deleted"); err != nil {
+				return err
+			}
 		}
 	}
 	var told func(context.Context)

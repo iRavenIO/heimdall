@@ -23,6 +23,7 @@ import (
 
 type noSettings struct{}
 
+func (noSettings) Text(string) string   { return "" }
 func (noSettings) Int(string) int64     { return 1 }
 func (noSettings) List(string) []string { return nil }
 
@@ -89,7 +90,7 @@ func TestRoleWrite_CallerGone(t *testing.T) {
 			small, err := rq.Open(node.URL)
 			require.NoError(t, err)
 
-			h := &Handlers{Store: store.Store{DB: small}, Sessions: sessions, Queue: bus, Clock: clk}
+			h := &Handlers{Store: store.Store{DB: small}, Sessions: sessions, Queue: bus, Clock: clk, Settings: noSettings{}}
 			require.NoError(t, run(h, ctx))
 			require.NotEmpty(t, between, "nothing was written")
 			_, found, err := sessions.Session(context.Background(), between)

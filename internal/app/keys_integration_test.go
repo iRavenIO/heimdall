@@ -678,7 +678,7 @@ func TestKey_RevokedRefusedWithin5s(t *testing.T) {
 	ctx := context.Background()
 	store := testkit.Stack(t).Cache()
 	real := &keys.Handlers{Store: w.store, Records: publish.Key{Cache: store}, Cache: store, Queue: w.queue,
-		Settings: w.set, Clock: clock.System{}}
+		Settings: w.set, Clock: clock.System{}, Sessions: w.sessions}
 	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)
 	hash := hashOf(secret)
 	t.Cleanup(func() {

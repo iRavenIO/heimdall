@@ -127,6 +127,8 @@ func (h *Handlers) Register(rt *authz.Router) {
 	withOwnApp(rt, "POST /heimdall/v1/me/passkeys/options", h.passkeyCreation, own)
 	withOwnApp(rt, "POST /heimdall/v1/me/passkeys", h.addPasskey, own)
 	withOwnApp(rt, "DELETE /heimdall/v1/me/passkeys/{id}", h.removePasskey, own)
+	rt.Handle("GET /heimdall/v1/me/proof", h.showProof, own)
+	rt.Handle("POST /heimdall/v1/me/proof", h.prove, own)
 	rt.Handle("POST /heimdall/v1/me/totp", h.newTOTP, own)
 	rt.Handle("POST /heimdall/v1/me/totp/confirm", h.confirmTOTP, own)
 	rt.Handle("DELETE /heimdall/v1/me/totp", h.removeTOTP, own)

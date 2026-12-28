@@ -1,6 +1,6 @@
 # cmd/heimdall
 
-The one program of Heimdall: its argument chooses a service (`auth`, `members`, `keys`), the migration or the version.
+The one program of Heimdall: its argument chooses a service (`auth`, `members`, `keys`), the migration, the version, or a link for somebody who cannot prove who they are.
 
 | File | What it does |
 |---|---|
@@ -22,7 +22,8 @@ All but `version` need the boot settings: `ODIN_NAME` (`dev` on a development st
 
 ## Rules
 
-- Exactly one argument. Anything else prints the usage and exits with 2.
+- `password-link <address>` shows a link that sets the password of an account. Run it in the container of `auth`, with a terminal: `kubectl exec -it <pod> -- /heimdall password-link person@example.com`. The link goes to the terminal and into no log. It works once, for 15 minutes. Every use stands in the record as `odin.heimdall.user.password_link`. Give the link to nobody but the person of the account.
+- Exactly one argument, and one more for `password-link`. Anything else prints the usage and exits with 2.
 - A start that the installed release refuses exits with `version.ExitRefused`. Any other failure exits with 1.
 - `version` needs no settings and no store.
 

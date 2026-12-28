@@ -265,9 +265,11 @@ func TestUserRecord_GroupToCaller(t *testing.T) {
 	w := accounts(t)
 	ctx := context.Background()
 	store := testkit.Stack(t).Cache()
-	owner := w.signIn(w.person("owner"))
+	// Signed in after the change: a session is in the cache and nowhere else.
 	w.spy.Client = store
-	var users []string
+	person := w.person("owner")
+	owner := w.signIn(person)
+	users := []string{person}
 	raw := w.key("act_for_user")
 	entry, found, err := w.cache.Get(ctx, recordOf(hashOf(raw)))
 	require.NoError(t, err)
@@ -302,6 +304,41 @@ func TestUserRecord_GroupToCaller(t *testing.T) {
 	require.Equal(t, 200, w.patch(owner, user, `"status":"suspended"`).status)
 	status, _ = see(user)
 	require.Equal(t, 403, status)
+}
+
+// What a lost cache takes, a person gives again. Without the proof alone, the proof is given once more in the same session.
+// Without the session there is nothing to prove in, and only a new sign-in helps.
+func TestProof_AfterALostCache(t *testing.T) {
+	w := accounts(t)
+	ctx := context.Background()
+	a := w.account()
+	w.exec(`INSERT INTO heimdall_member (user_id, tenant_id, role, added_by, added_at, updated_at) VALUES (?, ?, 'owner', ?, 1, 1)`,
+		a.id, w.stack.Tenant, a.id)
+	add := func(token string) reply {
+		return w.call("POST", usersPath, token, `{"email":"`+ids.New("a")+`@test.invalid","display_name":"G"}`)
+	}
+	asked := func(token string) {
+		t.Helper()
+		got := add(token)
+		w.refused(got, 403, "forbidden")
+		require.Contains(t, got.raw, `"reason":"sign_in_again"`)
+	}
+	prove := func(token string) int { return w.post(me+"/proof", token, `{"password":"`+passWord+`"}`).status }
+
+	token, _, session := w.session(a.id, 11*time.Minute)
+	asked(token)
+	require.Equal(t, 204, prove(token))
+	require.Equal(t, 201, add(token).status)
+	require.NoError(t, w.spy.Del(ctx, cache.Key("heimdall", "proof", session)))
+	asked(token)
+	require.Equal(t, 204, prove(token))
+	require.Equal(t, 201, add(token).status)
+
+	w.spy.Client = testkit.Cache(w.clk)
+	asked(token)
+	require.Equal(t, 403, prove(token), "no session, no proof")
+	asked(token)
+	require.Equal(t, 201, add(w.signIn(a.id)).status)
 }
 
 // accept registers the address by the link of its invitation and returns the user.

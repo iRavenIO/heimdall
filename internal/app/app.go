@@ -286,7 +286,7 @@ func (p *program) members() *members.Handlers {
 // handlers of the service `keys`.
 func (p *program) keys() *keys.Handlers {
 	return &keys.Handlers{Store: p.store(), Records: publish.Key{Cache: p.cache}, Cache: p.cache, Queue: p.queue,
-		Settings: p.settings, Clock: clock.System{}}
+		Settings: p.settings, Clock: clock.System{}, Sessions: &sess.Manager{Cache: p.cache, Clock: clock.System{}, Settings: p.settings}}
 }
 
 // tellOwner repeats the message about the first owner until Odin has acted on it.

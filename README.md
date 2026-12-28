@@ -70,7 +70,11 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.user.created`, `.deleted` | an account is made or deleted; the first owner is told by the two events of a role alone | `user` |
 | `odin.heimdall.user.updated` | the name, status, groups or attributes of a user change | `user`, `fields` |
 | `odin.heimdall.user.signed_in` | a session is made | `user`, `session`, `client`, `amr` |
-| `odin.heimdall.signin.failed` | a password is wrong | `reason`, and `user` when known |
+| `odin.heimdall.signin.failed` | a password is wrong, or a code at a renewed proof | `reason`, and `user` when known |
+| `odin.heimdall.user.signin_changed` | a way to get into an account is added, changed or removed | `user`, `what` |
+| `odin.heimdall.user.proved` | a signed-in person proves again who they are | `user`, `session`, `with` |
+| `odin.heimdall.user.not_proven` | an act is allowed although the person could not prove who they are | `user`, `session`, `act` |
+| `odin.heimdall.user.password_link` | whoever runs the installation makes a link that sets a password | `user` |
 | `odin.heimdall.session.revoked` | sessions of a user end | `user`, `sessions` |
 | `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by` |
 | `odin.heimdall.member.role_changed` | the same, and a role that goes with a deleted account | `user`, `before`, `after`; the empty text is no role |

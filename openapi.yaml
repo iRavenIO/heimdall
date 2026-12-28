@@ -1200,6 +1200,52 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/me/proof:
+    get:
+      operationId: showProof
+      summary: When the person last proved who they are, and what they can prove it with again.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: >-
+            Null when it is not known. password and code are for the call below. passkey and email_code are for a new
+            sign-in with prompt=login. link_by_mail is POST /heimdall/v1/password/forgot, which sets a password to prove with.
+            link_by_command is the same link, made by whoever runs the installation. With a time-based code only code and
+            passkey are named. The act that was refused is sent again with a new Idempotency-Key.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  proven_at: { type: [string, "null"], format: date-time }
+                  ways: { type: array, items: { type: string, enum: [password, code, passkey, email_code, link_by_mail, link_by_command] } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: prove
+      summary: The signed-in person proves again who they are, with one of the two; with the code or a recovery code where the account has one. It begins no session.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { password: { type: string }, code: { type: string } } }
+      responses:
+        "204": { description: Done. It stands for 10 minutes. }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/me/totp:
     post:
       operationId: newTOTP

@@ -300,7 +300,7 @@ func (h *Handlers) reset(w http.ResponseWriter, r *http.Request) error {
 	// Once the token is taken, a caller who goes away must not leave a new password with the old sessions.
 	ctx, cancel := sess.Finish(ctx)
 	defer cancel()
-	id, made, err := h.Links.TakeReset(ctx, in.Token)
+	id, made, handed, err := h.Links.TakeReset(ctx, in.Token)
 	if err != nil {
 		return err
 	}
@@ -328,7 +328,8 @@ func (h *Handlers) reset(w http.ResponseWriter, r *http.Request) error {
 	if !found || u.Status != domain.StatusActive {
 		return errs.New("invalid_grant")
 	}
-	if u.Verified {
+	// A link that whoever runs the installation made proves no address, so it claims nothing.
+	if u.Verified || handed {
 		if err := h.Users.ResetPassword(ctx, id, hash, h.Clock.Now()); err != nil {
 			return err
 		}
@@ -347,10 +348,7 @@ func (h *Handlers) reset(w http.ResponseWriter, r *http.Request) error {
 	if err := h.Limits.Lift(ctx, throttle.Address(u.EmailNorm), h.Clock.Now()); err != nil {
 		logx.Event(ctx, "throttle.not_lifted", logx.ID(id))
 	}
-	if err := h.Mail.Send(ctx, actor(id), mailreq.Mail{Template: mailreq.AccountChanged, User: id,
-		Data: map[string]string{"what": "password"}}); err != nil {
-		logx.Event(ctx, "mail.not_requested", logx.ID(id))
-	}
+	h.changed(ctx, id, "password")
 	return httpx.NoContent(w)
 }
 

@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/credential"
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/httpx"
+	"github.com/iRavenIO/odin/pkg/logx"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
 const (
-	// A sign-in older than this does not move the owner's role.
-	freshSignin = 10 * time.Minute
 	// How often a change of a role is tried again when the role changes under it.
 	tries = 3
 
@@ -282,6 +282,12 @@ func (h *Handlers) remove(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if r.PathValue("id") == c.User {
+		// What an account may do without a proof depends on its role, so one's own is not given up without one.
+		if err := h.Sessions.Proved(r); err != nil {
+			return err
+		}
+	}
 	revoke, err := h.chosenKeys(r, r.PathValue("id"))
 	if err != nil {
 		return err
@@ -299,13 +305,6 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	session, found, err := h.Sessions.Session(ctx, c.Session)
-	if err != nil {
-		return err
-	}
-	if !found || h.Clock.Now().Sub(session.AuthTime) >= freshSignin {
-		return errs.New("forbidden", map[string]any{"reason": "sign_in_again"})
-	}
 	var in struct {
 		User string `json:"user"`
 	}
@@ -357,6 +356,7 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 	h.publish(ctx, c.User, in.User, before, domain.RoleOwner)
 	h.event(ctx, "odin.heimdall.owner.changed", queue.Actor{Kind: credential.User, ID: c.User},
 		map[string]any{"before": c.User, "after": in.User})
+	h.tellOwners(ctx, c.User, in.User)
 	if err != nil {
 		return err
 	}
@@ -364,4 +364,17 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.NoContent(w)
+}
+
+// tellOwners tells the former owner and the new one by mail that the installation changed hands.
+func (h *Handlers) tellOwners(ctx context.Context, users ...string) {
+	if h.Settings.Text(mailHost) == "" {
+		return
+	}
+	for _, user := range users {
+		if err := h.Mail.Send(ctx, queue.Actor{Kind: "user", ID: users[0]}, mailreq.Mail{Template: mailreq.AccountChanged, User: user,
+			Data: map[string]string{"what": "owner_transferred"}}); err != nil {
+			logx.Event(ctx, "mail.not_requested", logx.ID(user))
+		}
+	}
 }

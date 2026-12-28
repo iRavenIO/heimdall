@@ -108,6 +108,8 @@ var otherRoutes = []string{
 	"POST /heimdall/v1/me/keys",
 	"DELETE /heimdall/v1/me/keys/{id}",
 	"GET /heimdall/v1/me/export",
+	"GET /heimdall/v1/me/proof",
+	"POST /heimdall/v1/me/proof",
 	// These two take the cookie of a browser and no secret, and the last is sent by another site.
 	"GET /heimdall/v1/signin/sso/{provider}",
 	"GET /heimdall/v1/signin/sso/callback",

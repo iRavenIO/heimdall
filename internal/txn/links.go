@@ -163,9 +163,12 @@ func (l Links) dropInvited(ctx context.Context, user string) error {
 	return l.Cache.Del(ctx, invited(user))
 }
 
-// ResetUser reads whose password a reset token sets, and leaves the token good.
+// ResetUser reads whose password a token of NewReset or NewHanded sets, and leaves the token good.
 func (l Links) ResetUser(ctx context.Context, token string) (string, bool, error) {
 	raw, found, err := l.Cache.Get(ctx, linkKey("reset", token))
+	if err == nil && !found {
+		raw, found, err = l.Cache.Get(ctx, linkKey("handed", token))
+	}
 	if err != nil || !found {
 		return "", false, err
 	}
@@ -174,20 +177,33 @@ func (l Links) ResetUser(ctx context.Context, token string) (string, bool, error
 	return r.User, err == nil, err
 }
 
-// TakeReset uses a reset token and returns its user and when it was made.
-func (l Links) TakeReset(ctx context.Context, token string) (string, int64, error) {
+// HandedLife is how long a link lives that whoever runs the installation hands over.
+const HandedLife = 15 * time.Minute
+
+// NewHanded makes a token as NewReset does, for a link that is not mailed. It is of a kind of its own: it does not prove
+// the address, and a copy of the release before does not take it for one that does.
+func (l Links) NewHanded(ctx context.Context, user string, madeAt int64) (string, error) {
+	return l.put(ctx, "handed", reset{user, madeAt}, HandedLife)
+}
+
+// TakeReset uses a reset token and returns its user, when it was made and whether it is one of NewHanded.
+func (l Links) TakeReset(ctx context.Context, token string) (user string, madeAt int64, handed bool, err error) {
 	var r reset
-	if err := l.take(ctx, "reset", token, &r); err != nil {
-		return "", 0, err
+	err = l.take(ctx, "reset", token, &r)
+	if errs.Is(err, "invalid_grant") {
+		handed, err = true, l.take(ctx, "handed", token, &r)
+	}
+	if err != nil {
+		return "", 0, false, err
 	}
 	at, found, err := l.Cache.Get(ctx, voided(r.User))
 	if err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
 	if void, bad := strconv.ParseInt(at, 10, 64); found && (bad != nil || r.MadeAt <= void) {
-		return "", 0, errs.New("invalid_grant")
+		return "", 0, false, errs.New("invalid_grant")
 	}
-	return r.User, r.MadeAt, nil
+	return r.User, r.MadeAt, handed, nil
 }
 
 // HoldReset lets one reset of a user at a time write. It answers false while another holds; the caller that

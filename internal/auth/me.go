@@ -12,6 +12,7 @@ import (
 
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
+	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/totp"
 	"github.com/iRavenIO/heimdall/internal/webauthn"
 	"github.com/iRavenIO/odin/pkg/credential"
@@ -26,17 +27,21 @@ import (
 const (
 	maxPasskeys = 10
 	// fresh is how new a sign-in must be to stand in for a proof.
-	fresh = 10 * time.Minute
+	fresh = sess.ProofLife
 )
 
 // me is the signed-in user of a request.
 type me struct {
 	user    domain.User
 	session string
-	// fresh is how much longer the sign-in stands in for a proof.
+	// fresh is how much longer the last proof of the person stands.
 	fresh time.Duration
 	// mailbox is sess.Info.MailboxOnly. A way to sign in that is added then raises the time of store.signinChanged.
 	mailbox bool
+	// proven is sess.Info.Proven.
+	proven time.Time
+	// signed is the same for the moment of the sign-in, whether or not anything was proved then.
+	signed time.Duration
 }
 
 // signedIn reads the caller. A key that acts for a user is no user here, and a session that has ended is none,
@@ -58,16 +63,18 @@ func (h *Handlers) signedIn(r *http.Request) (me, error) {
 	if !found || info.User != c.User || !ok || u.Status != domain.StatusActive {
 		return me{}, errs.New("forbidden")
 	}
-	return me{user: u, session: c.Session, fresh: info.AuthTime.Add(fresh).Sub(h.Clock.Now()),
-		mailbox: info.MailboxOnly()}, nil
+	return h.meNow(u, c.Session, info), nil
 }
 
-func signInAgain() error { return errs.New("forbidden", map[string]any{"reason": "sign_in_again"}) }
+func (h *Handlers) meNow(u domain.User, session string, info sess.Info) me {
+	return me{user: u, session: session, proven: info.Proven, fresh: info.Proven.Add(fresh).Sub(h.Clock.Now()),
+		signed: info.AuthTime.Add(fresh).Sub(h.Clock.Now()), mailbox: info.MailboxOnly()}
+}
 
-// recent is what a change of the ways to sign in asks for: a sign-in not older than 10 minutes, or a code of the
-// confirmed time-based code. An access token alone is neither, however often it was renewed. It gives the sealed
-// value as a code left it, empty when none was needed.
-func (h *Handlers) recent(r *http.Request, m me) (string, error) {
+// recent is what a change of the ways to sign in asks for: a proof as in proof, or a code of the confirmed
+// time-based code. An access token alone is neither, however often it was renewed. It gives the sealed value as a code
+// left it, empty when none was needed.
+func (h *Handlers) recent(r *http.Request, m me, act string) (string, error) {
 	if m.fresh > 0 {
 		return "", nil
 	}
@@ -80,15 +87,20 @@ func (h *Handlers) recent(r *http.Request, m me) (string, error) {
 		}
 	}
 	if in.Code == "" {
-		return "", signInAgain()
+		return "", h.proof(r.Context(), m, act)
 	}
-	ctx := r.Context()
+	return h.byTOTP(r.Context(), m, in.Code)
+}
+
+// byTOTP takes a code of the confirmed time-based code, or a recovery code, as the proof. It gives the sealed value as
+// the code left it.
+func (h *Handlers) byTOTP(ctx context.Context, m me, code string) (string, error) {
 	row, found, err := h.Factors.TOTP(ctx, m.user.ID)
 	if err != nil {
 		return "", err
 	}
 	if !found || !row.Confirmed {
-		return "", signInAgain()
+		return "", wrong()
 	}
 	try, retry, err := h.Limits.Password(ctx, m.user.ID, "")
 	if err != nil {
@@ -97,7 +109,7 @@ func (h *Handlers) recent(r *http.Request, m me) (string, error) {
 	if try == nil {
 		return "", limited(retry)
 	}
-	sealed, ok, err := h.proves(ctx, m.user.ID, in.Code)
+	sealed, ok, err := h.proves(ctx, m.user.ID, code)
 	if err != nil {
 		return "", err
 	}
@@ -110,8 +122,9 @@ func (h *Handlers) recent(r *http.Request, m me) (string, error) {
 	return sealed, try.Succeeded(ctx)
 }
 
-// changed tells the person that a way to sign in was added or removed. what names no secret.
+// changed tells the person, and the record, that a way to get into the account was added or removed. what names no secret.
 func (h *Handlers) changed(ctx context.Context, user, what string) {
+	h.signinChanged(ctx, user, what)
 	if !mailSetUp(h.Settings) {
 		return
 	}
@@ -119,6 +132,10 @@ func (h *Handlers) changed(ctx context.Context, user, what string) {
 		Data: map[string]string{"what": what}}); err != nil {
 		logx.Event(ctx, "mail.not_requested", logx.ID(user))
 	}
+}
+
+func (h *Handlers) signinChanged(ctx context.Context, user, what string) {
+	h.publish(ctx, "odin.heimdall.user.signin_changed", user, map[string]any{"user": user, "what": what})
 }
 
 type passkeyBody struct {
@@ -164,7 +181,7 @@ func (h *Handlers) passkeyCreation(w http.ResponseWriter, r *http.Request) error
 	if !h.Settings.Bool(passkeyOn) {
 		return errs.New("forbidden")
 	}
-	if _, err := h.recent(r, m); err != nil {
+	if _, err := h.recent(r, m, "passkey_added"); err != nil {
 		return err
 	}
 	list, err := h.Factors.Passkeys(r.Context(), m.user.ID)
@@ -187,10 +204,13 @@ func (h *Handlers) passkeyCreation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	// The challenge does not outlive the sign-in that allowed it.
-	life := challengeLife
-	if m.fresh > 0 {
-		life = min(life, m.fresh)
+	// The challenge does not outlive the proof, or the sign-in, that allowed it.
+	life, left := challengeLife, m.fresh
+	if left <= 0 {
+		left = m.signed
+	}
+	if left > 0 {
+		life = min(life, left)
 	}
 	return h.challenge(w, r, m.session, options, session, life)
 }
@@ -267,7 +287,7 @@ func (h *Handlers) removePasskey(w http.ResponseWriter, r *http.Request) error {
 	if !found {
 		return errs.New("not_found")
 	}
-	if _, err := h.recent(r, m); err != nil {
+	if _, err := h.recent(r, m, "passkey_removed"); err != nil {
 		return err
 	}
 	removed, err := h.Factors.DeletePasskey(ctx, m.user.ID, id, Ways(h.Settings))
@@ -295,8 +315,8 @@ func (h *Handlers) newTOTP(w http.ResponseWriter, r *http.Request) error {
 	if !h.Settings.Bool(totpOn) {
 		return errs.New("forbidden")
 	}
-	if m.fresh <= 0 {
-		return signInAgain()
+	if err := h.proof(r.Context(), m, "totp_added"); err != nil {
+		return err
 	}
 	ctx := r.Context()
 	secret := totp.NewSecret()
@@ -327,8 +347,8 @@ func (h *Handlers) confirmTOTP(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if m.fresh <= 0 {
-		return signInAgain()
+	if err := h.proof(r.Context(), m, "totp_added"); err != nil {
+		return err
 	}
 	ctx := r.Context()
 	row, found, err := h.Factors.TOTP(ctx, m.user.ID)
@@ -398,7 +418,7 @@ func (h *Handlers) removeTOTP(w http.ResponseWriter, r *http.Request) error {
 	if !found {
 		return errs.New("not_found")
 	}
-	sealed, err := h.recent(r, m)
+	sealed, err := h.recent(r, m, "totp_removed")
 	if err != nil {
 		return err
 	}

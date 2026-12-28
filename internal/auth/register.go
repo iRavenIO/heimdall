@@ -317,6 +317,7 @@ func (h *Handlers) verify(w http.ResponseWriter, r *http.Request) error {
 		if err := h.Links.VoidResets(ctx, u.ID, h.Clock.Now().UnixMilli()); err != nil {
 			return err
 		}
+		h.signinChanged(ctx, u.ID, "email")
 		if err := h.Mail.Send(ctx, actor(u.ID), mailreq.Mail{Template: mailreq.AccountChanged, Address: old,
 			Data: map[string]string{"what": "email"}}); err != nil {
 			logx.Event(ctx, "mail.not_requested", logx.ID(u.ID))

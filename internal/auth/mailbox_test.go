@@ -15,7 +15,8 @@ import (
 // begun gives the token of a session that began in the way that amr says.
 func (f *fixture) begun(t *testing.T, u domain.User, amr ...string) string {
 	t.Helper()
-	made, err := f.sessions.Create(context.Background(), sess.New{User: u.ID, Client: app, AMR: amr, AuthTime: f.clk.Now()})
+	made, err := f.sessions.Create(context.Background(), sess.New{User: u.ID, Client: app, AMR: amr, AuthTime: f.clk.Now(),
+		Proven: f.clk.Now().UnixMilli()})
 	require.NoError(t, err)
 	keep(made.Access, made.Refresh)
 	return made.Access

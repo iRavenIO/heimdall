@@ -40,8 +40,8 @@ func (h *Handlers) linkIdentity(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if m.fresh <= 0 {
-		return signInAgain()
+	if err := h.proof(ctx, m, "identity_added"); err != nil {
+		return err
 	}
 	browser := cookie(r, txnCookie)
 	if !thirtyTwo(browser) {

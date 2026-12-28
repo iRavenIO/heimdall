@@ -385,6 +385,9 @@ type Info struct {
 	Proven time.Time
 }
 
+// ProofLife is how long a proof stands for the acts that ask for a new one.
+const ProofLife = 10 * time.Minute
+
 // provenAt gives Info.Proven in milliseconds, 0 for not known. What a provider said is in proven. When it said
 // nothing, or an older release wrote the sign-in, the time is not known, unless a time-based code followed.
 func provenAt(amr []string, authTime, proven int64) int64 {
@@ -407,6 +410,36 @@ func (i Info) MailboxOnly() bool {
 	return slices.Contains(i.AMR, "otp") && !slices.Contains(i.AMR, "mfa")
 }
 
+// renewed is the last proof given in a running session: when, in milliseconds, and what was proved, as in the claim amr.
+type renewed struct {
+	At   int64  `json:"at"`
+	With string `json:"with"`
+}
+
+// Prove writes that the person of a session has just proved who they are again, and with what: pwd or mfa. It is an
+// entry of its own, so that a renewal at the same moment does not lose it, and lives as long as any session may.
+func (m *Manager) Prove(ctx context.Context, id string, with string) error {
+	return m.set(ctx, key("proof", id), renewed{m.Clock.Now().UnixMilli(), with}, m.maxLife())
+}
+
+// after gives amr as it is once with was proved. The time beside it is that of the last proof, so after a password
+// nothing stronger from before is named.
+func after(amr []string, with string) []string {
+	return append(slices.DeleteFunc(slices.Clone(amr), func(one string) bool {
+		return one == with || with == "pwd" && (one == "mfa" || one == "passkey")
+	}), with)
+}
+
+// infoOf is Info of a session with what Prove wrote.
+func (m *Manager) infoOf(ctx context.Context, id string, s session) (Info, error) {
+	i, r := s.info(), renewed{}
+	found, err := m.get(ctx, key("proof", id), &r)
+	if at := time.UnixMilli(r.At); err == nil && found && !at.Before(i.Proven) {
+		i.Proven, i.AMR = at, after(i.AMR, r.With)
+	}
+	return i, err
+}
+
 // Session reads a live session.
 func (m *Manager) Session(ctx context.Context, id string) (Info, bool, error) {
 	var s session
@@ -414,7 +447,8 @@ func (m *Manager) Session(ctx context.Context, id string) (Info, bool, error) {
 	if err != nil || !found {
 		return Info{}, false, err
 	}
-	return s.info(), true, nil
+	i, err := m.infoOf(ctx, id, s)
+	return i, err == nil, err
 }
 
 func (m *Manager) admitted(ctx context.Context, user, client string) (bool, error) {
@@ -864,8 +898,13 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 		claims["first_party"] = true
 		// Seconds, as in the OpenID token. A renewal is no proof and does not move it. Null says that it is not known.
 		claims["auth_time"] = nil
-		if at := s.info().Proven; !at.IsZero() {
-			claims["auth_time"] = at.Unix()
+		i, err := m.infoOf(ctx, id, s)
+		if err != nil {
+			return "", err
+		}
+		claims["amr"] = i.AMR
+		if !i.Proven.IsZero() {
+			claims["auth_time"] = i.Proven.Unix()
 		}
 		if account.IdentitiesChanged != nil {
 			claims["identities_changed_at"] = *account.IdentitiesChanged

@@ -172,7 +172,7 @@ func newWorld(t *testing.T) *world {
 		Links: txn.Links{Cache: w.spy},
 		Queue: w.spy, Jobs: auth.NewJobs(4), Clock: clk, BaseURL: w.base, Proxies: 1, Install: reader}
 	a, m, k := router(), router(), router()
-	w.keys = &keys.Handlers{Store: w.store, Records: publish.Key{Cache: w.cache}, Cache: w.cache, Queue: w.queue, Settings: w.set, Clock: clk}
+	w.keys = &keys.Handlers{Store: w.store, Records: publish.Key{Cache: w.cache}, Cache: w.cache, Queue: w.queue, Settings: w.set, Clock: clk, Sessions: w.sessions}
 	w.keys.Register(k)
 	w.auth.Register(a)
 	(&members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
@@ -686,6 +686,7 @@ func TestTransfer_NeedsFreshSignin(t *testing.T) {
 	require.Equal(t, 204, got.status, got.raw)
 	require.Equal(t, []string{next}, w.owners())
 	require.Equal(t, "admin", w.role(owner))
+	require.True(t, w.told(owner, "owner_transferred") && w.told(next, "owner_transferred"), "both are told")
 	w.clk.Add(6 * time.Second)
 	require.Equal(t, 401, w.call("GET", membersPath, at, "").status, "the former owner's role is lowered")
 	require.Equal(t, []map[string]string{{"user": owner, "role": "admin", "by": owner},

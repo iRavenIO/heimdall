@@ -358,15 +358,15 @@ func TestLinks_SingleUse(t *testing.T) {
 	require.False(t, held, "the token is a cache key")
 	_, err = l.TakeVerification(ctx, token)
 	code(t, err, "invalid_grant")
-	got, _, err := l.TakeReset(ctx, token)
+	got, _, _, err := l.TakeReset(ctx, token)
 	require.NoError(t, err)
 	require.Equal(t, user, got)
-	_, _, err = l.TakeReset(ctx, token)
+	_, _, _, err = l.TakeReset(ctx, token)
 	code(t, err, "invalid_grant")
 	token, err = l.NewReset(ctx, user, 0)
 	require.NoError(t, err)
 	w.clk.Add(ResetLife + time.Second)
-	_, _, err = l.TakeReset(ctx, token)
+	_, _, _, err = l.TakeReset(ctx, token)
 	code(t, err, "invalid_grant")
 }
 

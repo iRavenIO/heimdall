@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/memstore"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
+	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/throttle"
 	"github.com/iRavenIO/heimdall/internal/token"
 	"github.com/iRavenIO/heimdall/internal/txn"
@@ -81,6 +83,41 @@ type fixture struct {
 	held sync.Map
 }
 
+// held says what the accounts of the fixture hold.
+type held struct {
+	auth.Accounts
+	f *fixture
+	// broken is what the store does not answer: ways, role or nothing.
+	broken string
+}
+
+func (a held) SignInWays(ctx context.Context, user string) (store.SignInWays, error) {
+	if a.broken == "ways" {
+		return store.SignInWays{}, errors.New("the store does not answer")
+	}
+	hash, err := a.f.users.PasswordHash(ctx, user)
+	if err != nil {
+		return store.SignInWays{}, err
+	}
+	keys, err := a.f.users.Passkeys(ctx, user)
+	if err != nil {
+		return store.SignInWays{}, err
+	}
+	code, _, err := a.f.users.TOTP(ctx, user)
+	if err != nil {
+		return store.SignInWays{}, err
+	}
+	given, err := a.f.users.PasswordGiven(ctx, user)
+	return store.SignInWays{Password: hash != "", PasswordGiven: given, Passkeys: int64(len(keys)), TOTP: code.Confirmed}, err
+}
+
+func (a held) RoleOf(_ context.Context, user string) (string, error) {
+	if a.broken == "role" {
+		return "", errors.New("the store does not answer")
+	}
+	return a.f.users.Members[user], nil
+}
+
 func build(t *testing.T) *fixture {
 	t.Helper()
 	clk := testkit.Clock(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
@@ -117,7 +154,7 @@ func build(t *testing.T) *fixture {
 		Mail:    mailreq.Sender{Queue: f.queue, Sealer: memstore.Sealer{}, Clock: clk},
 		Records: publish.Mail{Cache: f.cache, Sealer: memstore.Sealer{}},
 		Hasher:  domain.NewHasher(cheap, 4), Settings: effective, Queue: f.queue, Jobs: f.jobs, Clock: clk,
-		BaseURL: f.base, Proxies: 1}
+		BaseURL: f.base, Proxies: 1, Accounts: held{f: f}}
 	f.h.Register(rt)
 	f.rt = rt
 	handler = auth.Wrap(rt.Public())
