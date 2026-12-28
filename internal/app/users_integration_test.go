@@ -594,7 +594,8 @@ func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	w := accounts(t)
 	a := w.account()
 	for _, scope := range []string{"act_for_user", "heimdall.users.read", "heimdall.members.write", "saga.traces.read", "muninn.shared.read", "vor.records.read",
-		"vor.export", "vor.senders.write", "vor.records.delete", "gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", "nothing"} {
+		"vor.export", "vor.senders.write", "vor.records.delete", "gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", "forseti.documents.read",
+		"forseti.documents.write", "forseti.effective.view", "forseti.epoch.start", "nothing"} {
 		w.refused(w.post(me+"/keys", a.token, `{"name":"k","scopes":["huginn.call","`+scope+`"]}`), 400, "invalid_request")
 	}
 	_, secret := w.ownKey(a.token, `{"name":"k"}`)
@@ -607,6 +608,9 @@ func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	_, secret = w.ownKey(a.token, `{"name":"v","scopes":["vor.send"]}`)
 	_, who = w.asKey(secret)
 	require.Equal(t, []string{"vor.send"}, who.Scopes)
+	_, secret = w.ownKey(a.token, `{"name":"f","scopes":["forseti.effective"]}`)
+	_, who = w.asKey(secret)
+	require.Equal(t, []string{"forseti.effective"}, who.Scopes)
 }
 
 func TestUserKey_StopsOnSuspendWithin5s(t *testing.T) {
