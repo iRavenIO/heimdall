@@ -166,6 +166,32 @@ func TestApplicationTokenClaims(t *testing.T) {
 	application(w.granted(owner, tool, "openid").Access, "openid", false)
 }
 
+// A token with the scope of Forseti says the groups, also that there are none.
+func TestApplicationTokenOfForseti(t *testing.T) {
+	w := accounts(t)
+	owner := w.person("owner")
+	at := w.signIn(owner)
+	client := w.application(at, wiki+`,"scopes":["openid","forseti.effective"]}`)
+	person := w.account()
+	groups := func(scopes ...string) (any, bool) {
+		v, told := claimsOf(t, w.granted(person.id, client, scopes...).Access)["groups"]
+		return v, told
+	}
+	_, told := groups("openid")
+	require.False(t, told)
+	none, told := groups("openid", "forseti.effective")
+	require.True(t, told)
+	require.Equal(t, []any{}, none)
+
+	group := w.group(at, "g")
+	got := w.patch(at, person.id, `"groups":["`+group+`"]`)
+	require.Equal(t, 200, got.status, got.raw)
+	_, told = groups("openid")
+	require.False(t, told)
+	one, _ := groups("openid", "forseti.effective")
+	require.Equal(t, []any{group}, one)
+}
+
 func TestClientScopes(t *testing.T) {
 	w := accounts(t)
 	at := w.signIn(w.person("admin"))
@@ -174,7 +200,7 @@ func TestClientScopes(t *testing.T) {
 	require.Contains(t, got.raw, `"scopes":["openid","email","profile","offline_access"]`)
 	// saga.ingest waits for Saga: a score does not say yet which application wrote it.
 	for _, bad := range []string{`["openid","saga.ingest"]`, `["openid","muninn.shared.read"]`, `["openid","act_for_user"]`, `["openid","heimdall.users.read"]`,
-		`["openid","unknown"]`, `["openid","huginn.usage.read"]`, `["email"]`, `[]`} {
+		`["openid","unknown"]`, `["openid","huginn.usage.read"]`, `["openid","forseti.documents.read"]`, `["email"]`, `[]`} {
 		w.refused(w.call("POST", clientsPath, at, wiki+`,"scopes":`+bad+`}`), 400, "invalid_request")
 		w.refused(w.call("PATCH", clientsPath+"/"+id, at, `{"version":1,"scopes":`+bad+`}`), 400, "invalid_request")
 	}

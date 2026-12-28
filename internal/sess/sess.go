@@ -856,6 +856,8 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 	if own || products {
 		if len(account.Groups) > 0 {
 			claims["groups"] = account.Groups
+		} else if products {
+			claims["groups"] = []string{} // in no group, which is not the same as not told
 		}
 		if attrs := domain.PublishedAttrs(account.Attributes, m.Settings.List(domain.AttributeNames)); len(attrs) > 0 {
 			claims["attrs"] = attrs

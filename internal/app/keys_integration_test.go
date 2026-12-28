@@ -206,6 +206,25 @@ func TestKey_ScopesOfGleipnir(t *testing.T) {
 	}
 }
 
+func TestKey_ScopesOfForseti(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin, reader := w.signIn(w.person("owner")), w.signIn(w.person("admin")), w.signIn(w.person("reader"))
+	for _, scope := range []string{"forseti.effective", "forseti.documents.read"} {
+		body := `{"name":"n","scopes":["` + scope + `"]}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", reader, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		for _, token := range []string{owner, admin, developer} {
+			w.makeKey(token, body)
+		}
+	}
+	made := w.keyRows()
+	for _, scope := range []string{"forseti.documents.write", "forseti.effective.view", "forseti.epoch.start"} {
+		w.refused(w.call("POST", "/heimdall/v1/keys", owner, `{"name":"n","scopes":["`+scope+`"]}`), 400, "invalid_request")
+	}
+	require.Equal(t, made, w.keyRows())
+}
+
 func TestKey_RoleReadAtTheWrite(t *testing.T) {
 	w, developer, token := newKeys(t)
 	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)

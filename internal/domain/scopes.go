@@ -22,7 +22,8 @@ var keyScopes = func() map[string][]string {
 		"huginn.call", "huginn.route.override", "huginn.route.any_model", "huginn.usage.read", "huginn.jobs.read", "huginn.jobs.write",
 		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
 		"muninn.user", "muninn.shared.read", "muninn.shared.write",
-		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send"} {
+		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send",
+		"forseti.effective", "forseti.documents.read"} {
 		m[s] = all
 	}
 	return m
@@ -37,7 +38,7 @@ func KeyScope(scope string) ([]string, bool) {
 
 // productScopes are what a user can allow to act for them at a product: to a key of their own and to another
 // application.
-var productScopes = []string{"huginn.call", "muninn.user"}
+var productScopes = []string{"huginn.call", "muninn.user", "forseti.effective"}
 
 // DefaultKeyScopes are what a user's own key holds when it is made without a list. A scope that opens a user's own
 // data is given only to a key that asks for it by name.
