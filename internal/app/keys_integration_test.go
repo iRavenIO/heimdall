@@ -206,10 +206,10 @@ func TestKey_ScopesOfGleipnir(t *testing.T) {
 	}
 }
 
-func TestKey_ScopesOfForseti(t *testing.T) {
+func TestKey_ScopesOfForsetiAndBrokkr(t *testing.T) {
 	w, _, developer := newKeys(t)
 	owner, admin, reader := w.signIn(w.person("owner")), w.signIn(w.person("admin")), w.signIn(w.person("reader"))
-	for _, scope := range []string{"forseti.effective", "forseti.documents.read"} {
+	for _, scope := range []string{"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read"} {
 		body := `{"name":"n","scopes":["` + scope + `"]}`
 		made := w.keyRows()
 		w.refused(w.call("POST", "/heimdall/v1/keys", reader, body), 403, "forbidden")
@@ -219,7 +219,8 @@ func TestKey_ScopesOfForseti(t *testing.T) {
 		}
 	}
 	made := w.keyRows()
-	for _, scope := range []string{"forseti.documents.write", "forseti.effective.view", "forseti.epoch.start"} {
+	for _, scope := range []string{"forseti.documents.write", "forseti.effective.view", "forseti.epoch.start",
+		"brokkr.publish", "brokkr.entries.manage", "brokkr.check", "brokkr.block", "brokkr.inspect", "brokkr.epoch.start"} {
 		w.refused(w.call("POST", "/heimdall/v1/keys", owner, `{"name":"n","scopes":["`+scope+`"]}`), 400, "invalid_request")
 	}
 	require.Equal(t, made, w.keyRows())

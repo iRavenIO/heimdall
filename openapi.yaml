@@ -1649,7 +1649,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user, forseti.effective, saga.ingest and vor.send; huginn.call when left out. forseti.effective reads the policy that holds for the user. saga.ingest sends records of calls, vor.send the records of a device, and neither reads content; no application may have these two" }, expires_at: { type: string } } }
+            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user, forseti.effective, brokkr.index, saga.ingest and vor.send; huginn.call when left out. forseti.effective reads the policy that holds for the user, brokkr.index the skills that are shared with them. saga.ingest sends records of calls, vor.send the records of a device, and neither reads content; no application may have these two" }, expires_at: { type: string } } }
       responses:
         "201":
           description: The key, with its secret once.
@@ -1737,7 +1737,7 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: addUser
-      summary: "Make an account. Without a password a link to set one is mailed. Attributes and groups also need users.write."
+      summary: "Make an account. Without a password a link to set one is mailed. Attributes and groups also need users.write. brokkr_publish is written by a signed-in person only, never by a key, and by a manager only with the right for it."
       security: [{ bearer: [] }]
       requestBody:
         required: true
@@ -1789,7 +1789,7 @@ paths:
           $ref: "#/components/responses/Error"
     patch:
       operationId: changeUser
-      summary: "Change a user over a version. Suspending ends every sign-in and stops the keys."
+      summary: "Change a user over a version. Suspending ends every sign-in and stops the keys. brokkr_publish is written by a signed-in person only, never by a key, and by a manager only with the right for it."
       security: [{ bearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -2108,7 +2108,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [name, kind, redirect_uris], properties: { name: { type: string, maxLength: 60 }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string }, maxItems: 10 }, logout_uris: { type: array, items: { type: string }, maxItems: 10 }, allowed_origins: { type: array, items: { type: string }, maxItems: 10 }, direct_signin: { type: boolean }, own_app: { type: boolean, description: "The installation's own app: its own screens give all its scopes without a page of consent. Only the owner sets it, on a public client with direct_signin; every change of such a client is then the owner's." }, scopes: { type: array, items: { type: string, enum: [openid, email, profile, offline_access, huginn.call, muninn.user, forseti.effective] }, minItems: 1, description: "What the application may ask for. Holds openid." } } }
+            schema: { type: object, additionalProperties: false, required: [name, kind, redirect_uris], properties: { name: { type: string, maxLength: 60 }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string }, maxItems: 10 }, logout_uris: { type: array, items: { type: string }, maxItems: 10 }, allowed_origins: { type: array, items: { type: string }, maxItems: 10 }, direct_signin: { type: boolean }, own_app: { type: boolean, description: "The installation's own app: its own screens give all its scopes without a page of consent. Only the owner sets it, on a public client with direct_signin; every change of such a client is then the owner's." }, scopes: { type: array, items: { type: string, enum: [openid, email, profile, offline_access, huginn.call, muninn.user, forseti.effective, brokkr.index] }, minItems: 1, description: "What the application may ask for. Holds openid." } } }
       responses:
         "201":
           description: Done.
@@ -2136,7 +2136,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer }, enabled: { type: boolean }, name: { type: string, maxLength: 60 }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string }, maxItems: 10 }, logout_uris: { type: array, items: { type: string }, maxItems: 10 }, allowed_origins: { type: array, items: { type: string }, maxItems: 10 }, direct_signin: { type: boolean }, own_app: { type: boolean, description: "The installation's own app: its own screens give all its scopes without a page of consent. Only the owner sets it, on a public client with direct_signin; every change of such a client is then the owner's." }, scopes: { type: array, items: { type: string, enum: [openid, email, profile, offline_access, huginn.call, muninn.user, forseti.effective] }, minItems: 1, description: "What the application may ask for. Holds openid." } } }
+            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer }, enabled: { type: boolean }, name: { type: string, maxLength: 60 }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string }, maxItems: 10 }, logout_uris: { type: array, items: { type: string }, maxItems: 10 }, allowed_origins: { type: array, items: { type: string }, maxItems: 10 }, direct_signin: { type: boolean }, own_app: { type: boolean, description: "The installation's own app: its own screens give all its scopes without a page of consent. Only the owner sets it, on a public client with direct_signin; every change of such a client is then the owner's." }, scopes: { type: array, items: { type: string, enum: [openid, email, profile, offline_access, huginn.call, muninn.user, forseti.effective, brokkr.index] }, minItems: 1, description: "What the application may ask for. Holds openid." } } }
       responses:
         "200":
           description: Done.

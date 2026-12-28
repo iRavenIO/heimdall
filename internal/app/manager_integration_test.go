@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -155,6 +156,73 @@ func TestManager_OneAttribute(t *testing.T) {
 	w.refused(w.write(both, reader, `"attributes":{"desk":true,"plan":"a"}`), 403, "forbidden")
 	w.refused(w.write(both, reader, `"display_name":"X"`), 403, "forbidden")
 	require.Equal(t, 200, w.write(both, person, `"attributes":{"desk":true,"plan":"a"}`).status)
+}
+
+// The attribute that lets a person publish at Brokkr is given, changed and taken by a person only.
+func TestAttribute_BrokkrPublish(t *testing.T) {
+	const yes, no, gone = `"attributes":{"brokkr_publish":true}`, `"attributes":{"brokkr_publish":false}`, `"attributes":{}`
+	w := newWorld(t)
+	w.set.names.Store([]string{"brokkr_publish"})
+	told := func(user string) any { return claimsOf(t, w.signIn(user))["attrs"] }
+	given := map[string]any{"brokkr_publish": "true"}
+	refused := func(got reply) {
+		t.Helper()
+		w.refused(got, 403, "forbidden")
+	}
+	person, member := w.person(""), w.person("reader")
+	require.Nil(t, told(person), "off until somebody sets it")
+
+	key := w.key("heimdall.users.read", "heimdall.users.create", "heimdall.users.write", "act_for_user")
+	_, wide := w.managerWith("heimdall.users.create", "heimdall.users.write", attributeRight)
+	admin := w.signIn(w.person("admin"))
+	made := func(token, attributes string) reply {
+		return w.call("POST", usersPath, token, `{"email":"`+ids.New("a")+`@test.invalid","display_name":"N",`+attributes+`}`)
+	}
+	for name, token := range map[string]string{"key": key, "manager": wide} {
+		for _, attributes := range []string{yes, no, `"attributes":{"brokkr_publish":null}`, `"attributes":{"team":"a","brokkr_publish":true}`} {
+			refused(made(token, attributes))
+			refused(w.write(token, person, attributes))
+		}
+		refused(w.write(token, member, yes))
+		require.Contains(t, w.write(token, person, yes).raw, "attribute_by_person", name)
+	}
+	// Nor does a key that acts for an administrator.
+	acted := w.person("admin")
+	require.NoError(t, w.profiles().Publish(context.Background(), acted)) // made by SQL, so published here
+	acting := w.call("PATCH", usersPath+"/"+person, key, `{"version":1,`+yes+`}`, "odin-user", acted)
+	refused(acting)
+	require.Contains(t, acting.raw, "attribute_by_person")
+	require.Nil(t, told(person))
+
+	// What is there is neither changed nor taken by them, and everything beside it is theirs as before.
+	got := w.write(admin, person, yes)
+	require.Equal(t, 200, got.status, got.raw)
+	require.Equal(t, given, told(person))
+	for _, token := range []string{key, wide} {
+		for _, attributes := range []string{no, gone, `"attributes":{"team":"a"}`} {
+			refused(w.write(token, person, attributes))
+		}
+		got = w.write(token, person, `"display_name":"X"`)
+		require.Equal(t, 200, got.status, got.raw)
+		got = w.write(token, person, `"attributes":{"brokkr_publish":true,"team":"`+ids.New("a")+`"}`)
+		require.Equal(t, 200, got.status, got.raw)
+		require.Equal(t, given, told(person))
+	}
+	require.Equal(t, 201, made(key, `"attributes":{"team":"a"}`).status)
+	require.Equal(t, 201, made(admin, yes).status)
+
+	// With the right for this attribute a manager gives it and takes it, with the right for users beside it or not.
+	const right = "heimdall.users.attribute.write:brokkr_publish"
+	for _, rights := range [][]string{{right}, {"heimdall.users.write", right}} {
+		_, manager := w.managerWith(rights...)
+		target := w.person("")
+		got = w.write(manager, target, yes)
+		require.Equal(t, 200, got.status, got.raw)
+		require.Equal(t, given, told(target))
+		got = w.write(manager, target, gone)
+		require.Equal(t, 200, got.status, got.raw)
+		require.Nil(t, told(target))
+	}
 }
 
 // What a manager may do follows the list of now, for the tokens given before too.

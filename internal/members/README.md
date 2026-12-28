@@ -33,6 +33,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 - A provider's secret is sealed and never answered. Its kind and issuer never change.
 - A provider that is somebody's last way to sign in is neither disabled nor deleted.
 - The routes of users and groups take a key with the permission. Only the owner changes the owner. Nobody suspends or deletes themself.
+- An attribute that only a person may write (`domain.ByPerson`) is refused to every key with `forbidden`, reason `attribute_by_person`, also when an account is made or the attribute is left out. For a manager `heimdall.users.write` is not enough: the right for this attribute is needed.
 - A suspended user has no mail record and no key record.
 - Keys named in `revoke_keys` are revoked in the transaction of the change of role or removal.
 - A client marked `own_app` is changed by the owner only, in the handler and in the statement. Its sessions end after the mark is off. If they cannot be ended, the client is put back as it was.
