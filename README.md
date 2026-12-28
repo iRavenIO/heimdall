@@ -10,7 +10,7 @@ Heimdall is the part of Odin that knows who somebody is. Odin is a self-hosted p
 - OpenID Connect for your own applications, with a page of consent for scopes.
 - Sign-in with an application's own screens, for a client that the installation allows it.
 - Members of the installation with roles, invitations, users, groups and attributes.
-- Keys for programs: of the installation, and of a user.
+- Keys for programs: of the installation, and of a user. A key of the installation can belong to a named [key client](internal/keys/README.md#key-clients) that outlives it.
 
 There are no routes for devices. No real outside provider was called by a test: the tests use a provider of their own ([`internal/sso`](internal/sso/README.md) says what was read and what was not proven).
 

@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/rq"
 	"github.com/iRavenIO/odin/pkg/testkit"
@@ -153,7 +154,7 @@ func (s *setup) requireClients(t *testing.T) {
 		"cli_odin_internal " + s.stack.Tenant + " confidential 10",
 		"cli_yggdrasil " + s.stack.Tenant + " public 10",
 	}, read(t, s.db, "SELECT id || ' ' || tenant_id || ' ' || kind || ' ' || first_party || direct_signin FROM heimdall_client ORDER BY id"))
-	require.Equal(t, []string{"1", "2", "3", "4", "5"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
 }
 
 func TestMigrate_TwiceIsSame(t *testing.T) {
@@ -163,6 +164,22 @@ func TestMigrate_TwiceIsSame(t *testing.T) {
 	first := s.state(t)
 	s.mustMigrate(t)
 	require.Equal(t, first, s.state(t))
+}
+
+// A key from before the key clients is the same after the migration and belongs to none.
+func TestMigrate_KeyBeforeClients(t *testing.T) {
+	s := prepare(t)
+	s.mustMigrate(t)
+	ctx := context.Background()
+	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_key_client`}, rq.Stmt{SQL: `DROP INDEX heimdall_key_of_client`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_key DROP COLUMN client_id`}, rq.Stmt{SQL: `DELETE FROM heimdall_schema_migration WHERE number = 6`},
+		rq.Stmt{SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)
+			VALUES ('key_old', ?, 'old', 'h', 'abcd', '["huginn.call"]', 'usr_one', 1)`, Args: []any{s.stack.Tenant}})
+	require.NoError(t, err)
+	s.mustMigrate(t)
+	live, err := store.Store{DB: s.db, Tenant: s.stack.Tenant}.LiveKeys(ctx, time.Now())
+	require.NoError(t, err)
+	require.Equal(t, []store.LiveKey{{ID: "key_old", Hash: "h", Scopes: []string{"huginn.call"}, Groups: []string{}, CreatedBy: "usr_one"}}, live)
 }
 
 func TestMigrate_TwoRunnersAtOnce(t *testing.T) {

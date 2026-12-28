@@ -729,7 +729,11 @@ func (h *Handlers) withdrawChosen(ctx context.Context, by queue.Actor, chosen []
 		if err := h.steps().Withdraw(ctx, domain.UserKey{ID: id, Hash: hash}); err != nil {
 			return err
 		}
-		h.event(ctx, "odin.heimdall.key.revoked", by, map[string]any{"key": id, "by": by.ID})
+		data := map[string]any{"key": id, "by": by.ID}
+		if k.Client != "" {
+			data["client"] = k.Client
+		}
+		h.event(ctx, "odin.heimdall.key.revoked", by, data)
 	}
 	return nil
 }

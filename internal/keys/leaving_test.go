@@ -43,9 +43,9 @@ func TestRevoke_CallerGone(t *testing.T) {
 			cancel()
 			answer = `{"rows_affected":1}`
 		case strings.Contains(string(body), "FROM heimdall_key"):
-			answer = `{"columns":["id","name","hash","hint","owner","scopes","expires","by","created","revoked","used"],` +
-				`"types":["text","text","text","text","text","text","integer","text","integer","integer","text"],` +
-				`"values":[["` + id + `","k","h","x","","[]",0,"` + actor + `",1,2,""]]}`
+			answer = `{"columns":["id","name","hash","hint","owner","scopes","expires","by","created","revoked","used","client"],` +
+				`"types":["text","text","text","text","text","text","integer","text","integer","integer","text","text"],` +
+				`"values":[["` + id + `","k","h","x","","[]",0,"` + actor + `",1,2,"",""]]}`
 		default:
 			answer = `{"columns":["role"],"types":["text"],"values":[["owner"]]}`
 		}

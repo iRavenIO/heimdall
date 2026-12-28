@@ -21,6 +21,8 @@ type Record struct {
 	// Maker is the user who made the key. A reader of the release before leaves it out, and a record without it is
 	// read as of an unknown maker, so the form stays 1.
 	Maker string `json:"maker,omitempty"`
+	// Client is the key client the key belongs to. A reader of the release before leaves it out too.
+	Client string `json:"client,omitempty"`
 }
 
 func recordKey(hash string) string { return cache.Key("heimdall", "key", hash) }

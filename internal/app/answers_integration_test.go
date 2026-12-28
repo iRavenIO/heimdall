@@ -57,13 +57,14 @@ func TestOpenAPI_AnswersAreAsDescribed(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, created)
 	created, err = w.store.CreateKey(ctx, member, []string{"admin"}, store.Key{ID: ids.New("key"), Name: "made", Hint: "abcd",
-		Scopes: []string{}, CreatedBy: member, CreatedAt: w.clk.Now()}, "h2"+a.id, 10)
+		Scopes: []string{}, CreatedBy: member, Client: ids.New("kcl"), CreatedAt: w.clk.Now()}, "h2"+a.id, "a client", 10)
 	require.NoError(t, err)
 	require.True(t, created)
 	for _, got := range []reply{
 		check("GET", api+"users/"+a.id+"/sessions", "users/{id}/sessions", "", 200),
 		check("GET", api+"users/"+a.id+"/keys", "users/{id}/keys", "", 200),
 		check("GET", api+"members/"+member+"/keys", "members/{id}/keys", "", 200),
+		check("GET", api+"key-clients", "key-clients", "", 200),
 	} {
 		require.NotContains(t, got.raw, "[]}", got.raw)
 	}

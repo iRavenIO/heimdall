@@ -226,6 +226,135 @@ func TestKey_ScopesOfForsetiAndBrokkr(t *testing.T) {
 	require.Equal(t, made, w.keyRows())
 }
 
+const keyClients = "/heimdall/v1/key-clients"
+
+func (w *world) clientOf(secret string) any {
+	w.t.Helper()
+	v, found, err := w.cache.Get(context.Background(), recordOf(hashOf(secret)))
+	require.NoError(w.t, err)
+	require.True(w.t, found)
+	var record map[string]any
+	require.NoError(w.t, json.Unmarshal([]byte(v), &record))
+	return record["client"]
+}
+
+func TestKeyClient_OutlivesItsKeys(t *testing.T) {
+	w, _, _ := newKeys(t)
+	admin := w.person("admin")
+	token := w.signIn(admin)
+	got := w.call("POST", "/heimdall/v1/keys", token, `{"name":"one","scopes":["huginn.call"],"client":{"name":" nightly "}}`)
+	require.Equal(t, 201, got.status, got.raw)
+	first, firstSecret := got.body["id"].(string), got.body["secret"].(string)
+	client, _ := got.body["client"].(string)
+	require.True(t, ids.Valid(client, "kcl"), client)
+	require.Equal(t, client, w.clientOf(firstSecret))
+	second, secret := w.makeKey(token, `{"name":"two","scopes":["huginn.call"],"client":{"id":"`+client+`"}}`)
+	require.Equal(t, client, w.clientOf(secret))
+	list := w.call("GET", keyClients, token, "")
+	require.Contains(t, list.raw, `"id":"`+client+`","name":"nightly","created_by":"`+admin+`"`)
+	require.Contains(t, list.raw, `"live_keys":2`)
+
+	remove := func() reply { return w.call("DELETE", keyClients+"/"+client, token, "") }
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+first, token, "").status)
+	w.refused(remove(), 400, "invalid_request")
+	require.NoError(t, w.keys.Publish(context.Background(), w.clk.Now()))
+	require.Equal(t, client, w.clientOf(secret))
+	require.Empty(t, w.messages("odin.heimdall.key_client.removed"))
+
+	// Its last key goes, and the client stays until somebody removes it.
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+second, token, "").status)
+	require.Contains(t, w.call("GET", keyClients, token, "").raw, `"live_keys":0`)
+	third, _ := w.makeKey(token, `{"name":"three","scopes":["huginn.call"],"client":{"id":"`+client+`"}}`)
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+third, token, "").status)
+	for range 2 {
+		require.Equal(t, 204, remove().status)
+	}
+	require.NotContains(t, w.call("GET", keyClients, token, "").raw, client)
+	made := w.keyRows()
+	w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"client":{"id":"`+client+`"}}`), 400, "invalid_request")
+	require.Equal(t, made, w.keyRows())
+	// The name is free again, the id is not.
+	got = w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"client":{"name":"nightly"}}`)
+	require.Equal(t, 201, got.status, got.raw)
+	require.NotEqual(t, client, got.body["client"])
+
+	require.Equal(t, map[string]string{"client": client, "by": admin}, w.messages("odin.heimdall.key_client.created")[0])
+	require.Len(t, w.messages("odin.heimdall.key_client.created"), 2)
+	require.Contains(t, w.messages("odin.heimdall.key.created"), map[string]string{"key": second, "client": client, "by": admin})
+	require.Contains(t, w.messages("odin.heimdall.key.revoked"), map[string]string{"key": second, "client": client, "by": admin})
+	require.Contains(t, w.messages("odin.heimdall.key_client.removed"), map[string]string{"client": client, "by": admin})
+}
+
+func TestKeyClient_WhoMayJoin(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	ask := func(token, client string) reply {
+		return w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"client":`+client+`}`)
+	}
+	// A developer makes a client with a key, and reaches none that is there, their own neither.
+	got := ask(developer, `{"name":"ci"}`)
+	require.Equal(t, 201, got.status, got.raw)
+	client, _ := got.body["client"].(string)
+	keys, clients := w.keyRows(), len(read(t, w.db, "SELECT id FROM heimdall_key_client"))
+	w.refused(ask(developer, `{"id":"`+client+`"}`), 403, "forbidden")
+	w.refused(ask(developer, `{"id":"`+ids.New("kcl")+`"}`), 403, "forbidden")
+	w.refused(w.call("DELETE", keyClients+"/"+client, developer, ""), 403, "forbidden")
+	for _, token := range []string{developer, admin} {
+		w.refused(ask(token, `{"name":"CI"}`), 400, "invalid_request")
+	}
+	for _, bad := range []string{`{}`, `{"id":"` + client + `","name":"x"}`, `{"name":" "}`, `{"id":""}`, `{"id":"cli_draupnir"}`, `{"id":"` + ids.New("kcl") + `"}`, `"` + client + `"`} {
+		w.refused(ask(admin, bad), 400, "invalid_request")
+	}
+	// The scopes a developer may not give make no client either.
+	w.refused(w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["gleipnir.run.create"],"client":{"name":"other"}}`), 403, "forbidden")
+	require.Equal(t, keys, w.keyRows())
+	require.Len(t, read(t, w.db, "SELECT id FROM heimdall_key_client"), clients)
+	for _, token := range []string{owner, admin} {
+		require.Equal(t, 201, ask(token, `{"id":"`+client+`"}`).status)
+	}
+	w.refused(w.call("DELETE", keyClients+"/"+ids.New("kcl"), admin, ""), 404, "not_found")
+}
+
+// An admin who is a developer by now joins nothing, whatever the token says.
+func TestKeyClient_RoleReadAtTheWrite(t *testing.T) {
+	w, _, developer := newKeys(t)
+	admin := w.person("admin")
+	token := w.signIn(admin)
+	got := w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["huginn.call"],"client":{"name":"ci"}}`)
+	require.Equal(t, 201, got.status, got.raw)
+	client, _ := got.body["client"].(string)
+	w.exec(`UPDATE heimdall_member SET role = 'developer' WHERE user_id = ?`, admin)
+	w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"client":{"id":"`+client+`"}}`), 403, "forbidden")
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+got.body["id"].(string), developer, "").status)
+	w.refused(w.call("DELETE", keyClients+"/"+client, token, ""), 403, "forbidden")
+	require.Contains(t, w.call("GET", keyClients, developer, "").raw, client)
+}
+
+// A key without a client, as every key from before the clients is, has the record it always had.
+func TestKeyClient_NoneByItself(t *testing.T) {
+	w, developer, token := newKeys(t)
+	id, secret := w.makeKey(token, `{"name":"n","scopes":["huginn.call"]}`)
+	require.NoError(t, w.keys.Publish(context.Background(), w.clk.Now()))
+	v, _, err := w.cache.Get(context.Background(), recordOf(hashOf(secret)))
+	require.NoError(t, err)
+	require.Equal(t, `{"key_id":"`+id+`","user":null,"scopes":["huginn.call"],"expires_at":null,"maker":"`+developer+`"}`, v)
+	require.Contains(t, w.call("GET", "/heimdall/v1/keys/"+id, token, "").raw, `"client":null`)
+	require.Equal(t, map[string]string{"key": id, "by": developer}, w.messages("odin.heimdall.key.created")[0])
+	require.Empty(t, read(t, w.db, "SELECT id FROM heimdall_key_client"))
+}
+
+// A key revoked with the role of its maker tells of its client too.
+func TestKeyClient_RevokedWithTheRole(t *testing.T) {
+	w, developer, token := newKeys(t)
+	owner := w.person("owner")
+	got := w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["huginn.call"],"client":{"name":"ci"}}`)
+	require.Equal(t, 201, got.status, got.raw)
+	id, client := got.body["id"].(string), got.body["client"].(string)
+	change := w.call("PUT", membersPath+"/"+developer, w.signIn(owner), `{"role":"reader","revoke_keys":["`+id+`"]}`)
+	require.Equal(t, 200, change.status, change.raw)
+	require.Equal(t, []map[string]string{{"key": id, "client": client, "by": owner}}, w.messages("odin.heimdall.key.revoked"))
+}
+
 func TestKey_RoleReadAtTheWrite(t *testing.T) {
 	w, developer, token := newKeys(t)
 	id, secret := w.makeKey(token, `{"name":"one","scopes":["huginn.call"]}`)

@@ -12,6 +12,7 @@ const (
 	PrefixInvite     = "inv"
 	PrefixClient     = "cli"
 	PrefixKey        = "key"
+	PrefixKeyClient  = "kcl" // what a key belongs to; it signs nobody in
 	PrefixSigningKey = "sgk"
 	PrefixSignIn     = "txn" // a sign-in transaction
 )

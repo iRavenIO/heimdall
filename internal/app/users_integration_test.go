@@ -609,6 +609,7 @@ func TestUserKey_ScopesWithinAllowed(t *testing.T) {
 	_, secret = w.ownKey(a.token, `{"name":"v","scopes":["vor.send"]}`)
 	_, who = w.asKey(secret)
 	require.Equal(t, []string{"vor.send"}, who.Scopes)
+	w.refused(w.post(me+"/keys", a.token, `{"name":"k","client":{"name":"mine"}}`), 400, "invalid_request")
 	_, secret = w.ownKey(a.token, `{"name":"f","scopes":["forseti.effective"]}`)
 	_, who = w.asKey(secret)
 	require.Equal(t, []string{"forseti.effective"}, who.Scopes)

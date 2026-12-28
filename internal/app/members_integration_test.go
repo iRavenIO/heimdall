@@ -187,7 +187,7 @@ func newWorld(t *testing.T) *world {
 			m.Public().ServeHTTP(rw, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/keys") {
+		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/key") {
 			k.Public().ServeHTTP(rw, r)
 			return
 		}

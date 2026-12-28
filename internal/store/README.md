@@ -10,6 +10,7 @@ Every rqlite statement of Heimdall.
 | `signin.go` | users, passwords, invitations used, providers |
 | `member.go` | members, the owner, invitations |
 | `key.go` | installation keys |
+| `keyclient.go` | the key clients, which keys belong to |
 | `records.go` | what is published of the active users |
 | `consent.go` | what a user allowed an application |
 | `factor.go` | passkeys, the time-based code, the invitation of an address |

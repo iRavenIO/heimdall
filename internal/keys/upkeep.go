@@ -18,7 +18,7 @@ const repairFor = 2 * time.Hour
 // committed before that read is seen here; one committed after it deletes the record after this write. If the
 // row cannot be read, the record is taken back.
 func (h *Handlers) publishRecord(ctx context.Context, k store.LiveKey, now time.Time) error {
-	r := publish.Record{KeyID: k.ID, Scopes: k.Scopes, Maker: k.CreatedBy}
+	r := publish.Record{KeyID: k.ID, Scopes: k.Scopes, Maker: k.CreatedBy, Client: k.Client}
 	if k.Owner != "" {
 		r.User, r.Groups = &k.Owner, k.Groups
 	}
