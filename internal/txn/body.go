@@ -35,6 +35,8 @@ type Body struct {
 	Registration string    `json:"registration"`
 	// Scopes is what the application asks, for the page of consent. It is empty in mode direct.
 	Scopes []string `json:"scopes"`
+	// Texts tell what a scope allows, for those of the scopes that the deployment declares: the page has no words of its own for them.
+	Texts map[string]string `json:"scope_texts,omitempty"`
 	// Secret is in the answer of signin/start and in no other.
 	Secret string `json:"transaction_secret,omitempty"`
 }
@@ -47,6 +49,7 @@ func Answer(t Transaction, c domain.SignInClient, providers []domain.Provider, s
 	}
 	return Body{
 		Scopes:      scopes,
+		Texts:       domain.ScopeTexts(scopes),
 		Transaction: t.ID, Mode: t.Mode, State: t.State,
 		Ways: Ways{
 			Password:  s.Bool("heimdall.signin.password.enabled"),
