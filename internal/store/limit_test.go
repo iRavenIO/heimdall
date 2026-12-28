@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -77,6 +78,32 @@ func TestWithin_LeaderAskedOnce(t *testing.T) {
 		}
 	})
 	require.Equal(t, []string{"weak", "weak", "weak", "weak", "none", "none"}, levels)
+}
+
+// Without a leader the time of the identities may be an old one, so it is not told.
+func TestAccount_IdentitiesChangedNeedsTheLeader(t *testing.T) {
+	for _, leader := range []bool{true, false} {
+		node := func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			switch {
+			case !leader && r.URL.Query().Get("level") != "none":
+				w.WriteHeader(http.StatusServiceUnavailable)
+			case strings.Contains(string(body), "signin_changed_at"):
+				_, _ = io.WriteString(w, `{"results":[{"columns":["a","b","c","d"],"types":["text","text","text","integer"],"values":[["active","","{}",7]]}]}`)
+			default:
+				_, _ = io.WriteString(w, `{"results":[{"columns":["a"],"types":["text"],"values":[]}]}`)
+			}
+		}
+		served(t, store.RequestLimit, node, func(ctx context.Context, s store.Store) {
+			a, found, err := s.Account(ctx, "usr_a")
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Equal(t, leader, a.IdentitiesChanged != nil)
+			if leader {
+				require.EqualValues(t, 7, *a.IdentitiesChanged)
+			}
+		})
+	}
 }
 
 // The role that admits to a client for members is never taken from a node without a leader.

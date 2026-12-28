@@ -60,7 +60,7 @@ type settingPassword struct {
 	during func()
 }
 
-func (s *settingPassword) SetPassword(ctx context.Context, user, hash string, now time.Time) error {
+func (s *settingPassword) ResetPassword(ctx context.Context, user, hash string, now time.Time) error {
 	if during := s.during; during != nil {
 		s.during = nil
 		during()
@@ -68,7 +68,7 @@ func (s *settingPassword) SetPassword(ctx context.Context, user, hash string, no
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.Users.SetPassword(ctx, user, hash, now)
+	return s.Users.ResetPassword(ctx, user, hash, now)
 }
 
 func (f *fixture) link(t *testing.T, address string) string {

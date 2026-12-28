@@ -408,6 +408,67 @@ func TestMe_Identities(t *testing.T) {
 	require.ElementsMatch(t, []int{204, 409}, []int{got[0].status, got[1].status}, got[0].raw+got[1].raw)
 }
 
+// The next token says when an identity was last added or removed, and only a token that acts as the user says it.
+func TestToken_IdentitiesChanged(t *testing.T) {
+	w := accounts(t)
+	a, b := w.account(), w.account()
+	at := func(token string) any { return claimsOf(t, token)["identities_changed_at"] }
+	now := func() any { return float64(w.clk.Now().UnixMilli()) }
+	require.EqualValues(t, 0, at(a.token), "never")
+
+	p, other := w.outsideProvider("Ours"), w.outsideProvider("Other")
+	one := w.linked(a.id, p)
+	joined := now()
+	w.clk.Add(time.Second)
+	require.Equal(t, joined, at(w.signIn(a.id)))
+	require.NoError(t, w.store.UseIdentity(context.Background(), p, one, w.clk.Now()))
+	require.Equal(t, joined, at(w.signIn(a.id)), "a sign-in changes nothing")
+	two := w.linked(a.id, other)
+	second := now()
+	require.Equal(t, second, at(w.signIn(a.id)))
+
+	// A removal counts, one that is refused does not, and nobody else is touched.
+	w.clk.Add(time.Second)
+	for _, refused := range []struct {
+		user, id string
+		on       store.Ways
+	}{{b.id, two, store.Ways{Password: true}}, {a.id, "ide_x", store.Ways{Password: true}}} {
+		gone, err := w.store.DeleteIdentity(context.Background(), refused.user, refused.id, refused.on, w.clk.Now())
+		require.NoError(t, err)
+		require.False(t, gone)
+	}
+	require.Equal(t, second, at(w.signIn(a.id)))
+	token := w.signIn(a.id)
+	require.Equal(t, 204, w.call("DELETE", me+"/identities/"+two, token, "").status)
+	removed := now()
+	w.clk.Add(time.Second)
+	require.Equal(t, removed, at(w.signIn(a.id)))
+	require.EqualValues(t, 0, at(w.signIn(b.id)))
+
+	// A copy whose clock is behind does not take the time back.
+	three := w.linked(b.id, p)
+	gone, err := w.store.DeleteIdentity(context.Background(), b.id, three, store.Ways{Password: true}, w.clk.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	require.True(t, gone)
+	require.Equal(t, now(), at(w.signIn(b.id)))
+
+	// A person who changes their own password is the same person. Who used a mailed link is not known.
+	c := w.account()
+	require.Equal(t, 204, w.post(me+"/password", c.token, `{"current":"`+passWord+`","new":"another long password"}`).status)
+	w.clk.Add(time.Second)
+	require.EqualValues(t, 0, at(w.signIn(c.id)))
+	link, err := w.auth.Links.NewReset(context.Background(), c.id, w.clk.Now().UnixMilli())
+	require.NoError(t, err)
+	got := w.post("/heimdall/v1/password/reset", "", `{"token":"`+link+`","password":"a third long password"}`)
+	require.Equal(t, 204, got.status, got.raw)
+	reset := now()
+	w.clk.Add(time.Second)
+	require.Equal(t, reset, at(w.signIn(c.id)))
+
+	client := w.application(w.signIn(w.person("owner")), wiki+`,"scopes":["openid","huginn.call"]}`)
+	require.NotContains(t, claimsOf(t, w.granted(a.id, client, "openid", "huginn.call").Access), "identities_changed_at")
+}
+
 // Each way that lets an identity go, and nothing else.
 func TestLastSigninMethod_Identity(t *testing.T) {
 	w := accounts(t)
@@ -415,7 +476,7 @@ func TestLastSigninMethod_Identity(t *testing.T) {
 	p := w.outsideProvider("Ours")
 	all := store.Ways{Password: true, Passkey: true, EmailCode: true}
 	try := func(user, id string, on store.Ways) bool {
-		removed, err := w.store.DeleteIdentity(ctx, user, id, on)
+		removed, err := w.store.DeleteIdentity(ctx, user, id, on, w.clk.Now())
 		require.NoError(t, err)
 		return removed
 	}

@@ -187,12 +187,25 @@ func (s Store) PasswordHash(ctx context.Context, user string) (string, error) {
 
 // SetPassword writes a user's password. A user who is deleted or unknown gets none.
 func (s Store) SetPassword(ctx context.Context, user, hash string, now time.Time) error {
-	_, err := s.DB.Exec(ctx, rq.Stmt{
+	_, err := s.DB.Exec(ctx, s.password(user, hash, now))
+	return err
+}
+
+func (s Store) password(user, hash string, now time.Time) rq.Stmt {
+	return rq.Stmt{
 		SQL: `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at)
 			SELECT id, ?, ?, ? FROM heimdall_user WHERE id = ? AND status <> 'deleted'
 			ON CONFLICT(user_id) DO UPDATE SET hash = excluded.hash, updated_at = excluded.updated_at`,
 		Args: []any{s.Tenant, hash, now.UnixMilli(), user},
-	})
+	}
+}
+
+// ResetPassword is SetPassword for one who is not signed in and holds a mailed link. Who that was is not known, so the time
+// from which somebody else may be able to sign in rises.
+func (s Store) ResetPassword(ctx context.Context, user, hash string, now time.Time) error {
+	_, err := s.DB.Exec(ctx, s.password(user, hash, now), rq.Stmt{
+		SQL:  `UPDATE heimdall_user SET ` + signinChanged + ` WHERE id = ? AND status <> 'deleted'`,
+		Args: []any{now.UnixMilli(), user}})
 	return err
 }
 

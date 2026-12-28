@@ -355,6 +355,8 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 	// As in change.
 	h.publish(ctx, c.User, c.User, domain.RoleOwner, domain.RoleAdmin)
 	h.publish(ctx, c.User, in.User, before, domain.RoleOwner)
+	h.event(ctx, "odin.heimdall.owner.changed", queue.Actor{Kind: credential.User, ID: c.User},
+		map[string]any{"before": c.User, "after": in.User})
 	if err != nil {
 		return err
 	}

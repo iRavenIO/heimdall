@@ -838,6 +838,9 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 	own, products := domain.OwnApplication(s.Client), false
 	if own {
 		claims["first_party"] = true
+		if account.IdentitiesChanged != nil {
+			claims["identities_changed_at"] = *account.IdentitiesChanged
+		}
 		if account.Role != "" {
 			claims["role"] = account.Role
 		}

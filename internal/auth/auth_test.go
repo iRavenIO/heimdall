@@ -250,19 +250,24 @@ func TestAccessToken_Claims(t *testing.T) {
 	got := f.create(t, public)
 	require.Equal(t, map[string]any{"iss": f.base + "/heimdall", "sub": f.user, "tid": f.tenant,
 		"aud": []any{"odin", public}, "sid": got.Session, "cid": public, "iat": now, "exp": now + 600,
-		"amr": []any{"pwd"}, "first_party": true}, claimsOf(t, got.Access), "role, groups and attrs are absent when empty")
+		"amr": []any{"pwd"}, "first_party": true}, claimsOf(t, got.Access),
+		"role, groups and attrs are absent when empty, and the time of the identities when it is not known")
 	require.EqualValues(t, 600, got.ExpiresIn)
 
-	f.db.SetAccount(f.user, domain.Account{Status: "active", Role: "reader", Groups: []string{"grp_a"},
+	joined, never := int64(1796126400123), int64(0)
+	f.db.SetAccount(f.user, domain.Account{Status: "active", IdentitiesChanged: &never})
+	require.EqualValues(t, 0, claimsOf(t, f.create(t, public).Access)["identities_changed_at"])
+	f.db.SetAccount(f.user, domain.Account{Status: "active", Role: "reader", Groups: []string{"grp_a"}, IdentitiesChanged: &joined,
 		Attributes: `{"team":"red","level":7,"ok":true,"gone":null,"private":"x"}`})
 	f.set.names = []string{"team", "level", "ok", "gone", "absent"}
 	c := claimsOf(t, f.create(t, public).Access)
 	require.Equal(t, "reader", c["role"])
 	require.Equal(t, []any{"grp_a"}, c["groups"])
+	require.EqualValues(t, 1796126400123, c["identities_changed_at"])
 	require.Equal(t, map[string]any{"team": "red", "level": "7", "ok": "true"}, c["attrs"])
 
 	sent := f.queue.Sent("odin.heimdall.user.signed_in")
-	require.Len(t, sent, 2)
+	require.Len(t, sent, 3)
 	require.Contains(t, string(sent[0].Data), got.Session)
 	require.NotContains(t, string(sent[0].Data), got.Refresh)
 }

@@ -93,34 +93,46 @@ func (s Store) Writable(ctx context.Context) error { return s.DB.Ping(ctx) }
 // what this node holds: what ends a session is in the cache, not in that answer. One
 // request that found no leader does not ask for one again.
 func (s Store) lasting(ctx context.Context, q rq.Stmt) (*rq.Rows, error) {
+	rows, _, err := s.lastingBy(ctx, q)
+	return rows, err
+}
+
+// lastingBy also says whether the leader answered. If not, the answer may be an old one.
+func (s Store) lastingBy(ctx context.Context, q rq.Stmt) (*rq.Rows, bool, error) {
 	lost := leaderless(ctx)
 	if !lost.Load() {
 		first, cancel := context.WithTimeout(ctx, leaderWait)
 		rows, err := s.DB.Query(first, rq.Weak, q)
 		cancel()
 		if !errs.Is(err, "store_unavailable") && !errors.Is(err, context.DeadlineExceeded) {
-			return rows, err
+			return rows, true, err
 		}
 		if ctx.Err() != nil {
-			return nil, err
+			return nil, false, err
 		}
 		lost.Store(true)
 	}
-	return s.DB.Query(ctx, rq.None, q)
+	rows, err := s.DB.Query(ctx, rq.None, q)
+	return rows, false, err
 }
 
 func (s Store) Account(ctx context.Context, user string) (domain.Account, bool, error) {
 	var a domain.Account
-	rows, err := s.lasting(ctx, rq.Stmt{
-		SQL: `SELECT u.status, COALESCE(m.role, ''), u.attributes FROM heimdall_user u
+	rows, leader, err := s.lastingBy(ctx, rq.Stmt{
+		SQL: `SELECT u.status, COALESCE(m.role, ''), u.attributes, MAX(COALESCE(u.signin_changed_at, 0),
+			COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = u.id), 0)) FROM heimdall_user u
 			LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE u.id = ?`,
 		Args: []any{user},
 	})
 	if err != nil || !rows.Next() {
 		return a, false, err
 	}
-	if err := rows.Scan(&a.Status, &a.Role, &a.Attributes); err != nil {
+	var changed int64
+	if err := rows.Scan(&a.Status, &a.Role, &a.Attributes, &changed); err != nil {
 		return a, false, err
+	}
+	if leader {
+		a.IdentitiesChanged = &changed
 	}
 	groups, err := s.lasting(ctx, rq.Stmt{
 		SQL: `SELECT group_id FROM heimdall_group_member WHERE user_id = ? ORDER BY group_id`, Args: []any{user},

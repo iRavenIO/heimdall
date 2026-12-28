@@ -15,6 +15,10 @@ type Account struct {
 	Role       string   // empty for a user who is no member
 	Groups     []string // ids
 	Attributes string   // a JSON object
+	// IdentitiesChanged is since when somebody else may be able to sign in: an identity of a provider was added or removed, the
+	// password reset by a mailed link, or the account claimed. It is in milliseconds. 0 is never, and nil is
+	// not known: who decides by it must not take an old time for the last one.
+	IdentitiesChanged *int64
 }
 
 // UserAccount is an account and whose it is.

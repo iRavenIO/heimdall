@@ -40,7 +40,7 @@ type Accounts interface {
 	Profile(ctx context.Context, user string) (domain.Profile, error)
 	SetProfile(ctx context.Context, user, name, locale string, now time.Time) error
 	Identities(ctx context.Context, user string) ([]domain.LinkedIdentity, error)
-	DeleteIdentity(ctx context.Context, user, id string, on store.Ways) (bool, error)
+	DeleteIdentity(ctx context.Context, user, id string, on store.Ways, now time.Time) (bool, error)
 	SignInClient(ctx context.Context, id string) (domain.SignInClient, bool, error)
 	OwnKeys(ctx context.Context, user string) ([]store.Key, error)
 	CreateOwnKey(ctx context.Context, k store.Key, hash string, most int) (bool, error)
@@ -381,7 +381,7 @@ func (h *Handlers) removeIdentity(w http.ResponseWriter, r *http.Request) error 
 	if _, err := h.recent(r, m); err != nil {
 		return err
 	}
-	removed, err := h.Accounts.DeleteIdentity(ctx, m.user.ID, id, Ways(h.Settings))
+	removed, err := h.Accounts.DeleteIdentity(ctx, m.user.ID, id, Ways(h.Settings), h.Clock.Now())
 	if err != nil {
 		return err
 	}

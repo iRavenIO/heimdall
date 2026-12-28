@@ -49,10 +49,11 @@ import (
 )
 
 const (
-	setupCode   = "ABCD-EFGH-JKLM-NPQR-STUV"
-	password    = "a long enough password 1"
-	changed     = "odin.heimdall.member.changed"
-	roleChanged = "odin.heimdall.member.role_changed"
+	setupCode    = "ABCD-EFGH-JKLM-NPQR-STUV"
+	password     = "a long enough password 1"
+	changed      = "odin.heimdall.member.changed"
+	roleChanged  = "odin.heimdall.member.role_changed"
+	ownerChanged = "odin.heimdall.owner.changed"
 )
 
 type values struct{ mail, names, rights, given atomic.Value }
@@ -691,6 +692,8 @@ func TestTransfer_NeedsFreshSignin(t *testing.T) {
 		{"user": next, "role": "owner", "by": owner}}, w.messages(changed))
 	require.Equal(t, []map[string]string{{"user": owner, "before": "owner", "after": "admin"},
 		{"user": next, "before": "", "after": "owner"}}, w.messages(roleChanged))
+	require.Equal(t, []map[string]string{{"before": owner, "after": next}}, w.messages(ownerChanged))
+	require.Equal(t, owner, w.queue.Sent(ownerChanged)[0].Actor.ID)
 }
 
 func TestTransfer_AlwaysOneOwner(t *testing.T) {

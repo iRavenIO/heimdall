@@ -95,6 +95,13 @@ func TestRoleWrite_CallerGone(t *testing.T) {
 			_, found, err := sessions.Session(context.Background(), between)
 			require.NoError(t, err)
 			require.False(t, found, "a session is left")
+			owners := bus.Sent("odin.heimdall.owner.changed")
+			if name != "transfer" {
+				require.Empty(t, owners)
+				return
+			}
+			require.Len(t, owners, 1)
+			require.JSONEq(t, `{"before":"`+actor+`","after":"`+user+`"}`, string(owners[0].Data))
 		})
 	}
 }
