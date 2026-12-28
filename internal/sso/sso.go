@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -63,6 +64,21 @@ type Provider struct {
 type Person struct {
 	Subject, Email, Name string
 	Verified             bool
+	// AuthTime is when the provider says it asked the person, in milliseconds. 0 when it does not say.
+	AuthTime int64
+}
+
+// ahead is how far the clock of a provider may be before ours.
+const ahead = time.Minute
+
+// authTime reads the claim auth_time. Another form, and a time that is still to come, say nothing. A clock that is a little
+// ahead is no such time: it becomes now, which is earlier than what the provider says and never later.
+func authTime(claim any, now time.Time) int64 {
+	seconds, ok := claim.(float64)
+	if !ok || seconds < 1 || seconds != math.Trunc(seconds) || seconds > float64(now.Add(ahead).Unix()) {
+		return 0
+	}
+	return min(int64(seconds)*1000, now.UnixMilli())
 }
 
 // Flow speaks to providers. It keeps discovery documents and keys for an hour.
@@ -309,6 +325,7 @@ type claims struct {
 	Name     string `json:"name"`
 	Hosted   string `json:"hd"`
 	Tenant   string `json:"tid"`
+	AuthTime any    `json:"auth_time"`
 }
 
 // identify checks the identity token and reads the person from it.
@@ -333,7 +350,7 @@ func (f *Flow) identify(ctx context.Context, p Provider, d *discovered, raw, non
 	if nonce == "" || c.Nonce != nonce || token.Subject == "" || len(token.Subject) > 255 {
 		return Person{}, ErrRefused
 	}
-	out := Person{Subject: token.Subject, Email: c.Email, Name: c.Name}
+	out := Person{Subject: token.Subject, Email: c.Email, Name: c.Name, AuthTime: authTime(c.AuthTime, f.Clock.Now())}
 	switch p.Kind {
 	case Microsoft:
 		// The token is of the tenant it names. Its address is set by that tenant's admin and proves nothing.

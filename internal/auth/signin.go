@@ -301,7 +301,7 @@ func (h *Handlers) finish(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tokens, err := h.Sessions.Create(ctx, sess.New{User: t.User, Client: t.Client, AMR: t.AMR,
-		AuthTime: time.UnixMilli(t.AuthTime), UA: family(r.UserAgent()), Scopes: scopes, ByMark: marked})
+		AuthTime: time.UnixMilli(t.AuthTime), Proven: t.Proven, UA: family(r.UserAgent()), Scopes: scopes, ByMark: marked})
 	if err != nil {
 		return err
 	}

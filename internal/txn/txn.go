@@ -75,17 +75,20 @@ func matches(proof, hash string) bool {
 
 // Transaction is the cache entry txn:<id>.
 type Transaction struct {
-	ID          string   `json:"id"`
-	Client      string   `json:"client"`
-	Mode        string   `json:"mode"`
-	CreatedAt   int64    `json:"created_at"` // milliseconds
-	OIDC        *OIDC    `json:"oidc"`
-	State       string   `json:"state"`
-	User        string   `json:"user"`
-	AMR         []string `json:"amr"`
-	AuthTime    int64    `json:"auth_time"` // milliseconds, when the first factor passed
-	AddressNorm string   `json:"address_norm"`
-	Invite      string   `json:"invite"`
+	ID        string   `json:"id"`
+	Client    string   `json:"client"`
+	Mode      string   `json:"mode"`
+	CreatedAt int64    `json:"created_at"` // milliseconds
+	OIDC      *OIDC    `json:"oidc"`
+	State     string   `json:"state"`
+	User      string   `json:"user"`
+	AMR       []string `json:"amr"`
+	AuthTime  int64    `json:"auth_time"` // milliseconds, when the first factor passed
+	// Proven is when the person proved who they are, in milliseconds, if AuthTime does not say it: by the word of a
+	// provider, or by the time-based code after it.
+	Proven      int64  `json:"proven,omitempty"`
+	AddressNorm string `json:"address_norm"`
+	Invite      string `json:"invite"`
 	// NoVerify marks a registration that made no account: no token can complete it.
 	NoVerify bool `json:"no_verify"`
 	// Pending marks a registration that needs no verification until the work after the answer has said what
@@ -323,8 +326,14 @@ func (m *Manager) consented(ctx context.Context, t Transaction) (bool, error) {
 // Passed records that a first factor passed for user, and advances. at is a time before the factor was read, so
 // that a sign-in checked against what was replaced meanwhile counts as older than the replacement.
 func (m *Manager) Passed(ctx context.Context, id, user string, at time.Time, amr ...string) (Transaction, error) {
+	return m.PassedElsewhere(ctx, id, user, at, 0, amr...)
+}
+
+// PassedElsewhere is Passed for a factor that Heimdall did not ask for now: a provider's, or the browser's kept sign-in.
+// proven is as in Transaction, 0 when nobody says it.
+func (m *Manager) PassedElsewhere(ctx context.Context, id, user string, at time.Time, proven int64, amr ...string) (Transaction, error) {
 	return m.move(ctx, id, FirstFactor, func(t *Transaction) error {
-		t.User, t.AMR, t.AuthTime = user, slices.Clone(amr), at.UnixMilli()
+		t.User, t.AMR, t.AuthTime, t.Proven = user, slices.Clone(amr), at.UnixMilli(), proven
 		return m.advance(ctx, t)
 	})
 }
@@ -401,7 +410,7 @@ func (m *Manager) Abandon(ctx context.Context, id string) error {
 // SecondPassed records that the time-based code passed, and advances.
 func (m *Manager) SecondPassed(ctx context.Context, id string) (Transaction, error) {
 	return m.move(ctx, id, SecondFactor, func(t *Transaction) error {
-		t.AMR = append(t.AMR, "mfa")
+		t.AMR, t.Proven = append(t.AMR, "mfa"), m.Clock.Now().UnixMilli()
 		return m.advance(ctx, t)
 	})
 }

@@ -188,7 +188,7 @@ func (h *Handlers) authorize(w http.ResponseWriter, r *http.Request) error {
 			return broken(w, r, err)
 		}
 		if found {
-			moved, err := h.Txns.Passed(ctx, t.ID, held.User, time.UnixMilli(held.AuthTime), held.AMR...)
+			moved, err := h.Txns.PassedElsewhere(ctx, t.ID, held.User, time.UnixMilli(held.AuthTime), held.Proven, held.AMR...)
 			switch {
 			case err == nil:
 				t = moved
@@ -247,7 +247,7 @@ func (h *Handlers) complete(w http.ResponseWriter, r *http.Request, t txn.Transa
 	}
 	at := time.UnixMilli(t.AuthTime)
 	session, err := h.Sessions.Open(ctx, sess.New{User: t.User, Client: t.Client, AMR: t.AMR,
-		AuthTime: at, UA: family(r.UserAgent()), Scopes: t.OIDC.Scopes})
+		AuthTime: at, Proven: t.Proven, UA: family(r.UserAgent()), Scopes: t.OIDC.Scopes})
 	if err != nil {
 		return "", err
 	}
@@ -256,7 +256,7 @@ func (h *Handlers) complete(w http.ResponseWriter, r *http.Request, t txn.Transa
 	if err != nil {
 		return "", err
 	}
-	browser, life, err := h.Sessions.SetBrowser(ctx, cookie(r, ssoCookie), t.User, t.AMR, at)
+	browser, life, err := h.Sessions.SetBrowser(ctx, cookie(r, ssoCookie), t.User, t.AMR, at, t.Proven)
 	if err != nil {
 		return "", err
 	}

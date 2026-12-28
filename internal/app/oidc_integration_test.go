@@ -224,6 +224,32 @@ func TestCodeFlow_WithStandardLibrary(t *testing.T) {
 	require.Equal(t, identity.Subject, second.Subject)
 	require.Len(t, read(t, s.db, "SELECT scopes FROM heimdall_consent"), 2)
 
+	// The kept sign-in tells the time it was made. With prompt=login the password is asked for again, and the time is new.
+	signedIn := func(token *oidc.IDToken) int64 {
+		var c struct {
+			AuthTime int64 `json:"auth_time"`
+		}
+		require.NoError(t, token.Claims(&c))
+		return c.AuthTime
+	}
+	began := signedIn(identity)
+	require.NotZero(t, began)
+	require.Equal(t, began, signedIn(second))
+	time.Sleep(time.Until(time.Unix(began+1, 0)))
+	verifier := oauth2.GenerateVerifier()
+	id := visit(app.AuthCodeURL("again", oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "login"))).Query().Get("txn")
+	made = append(made, id)
+	require.Equal(t, "ready", page("signin/password", map[string]any{"transaction": id, "email": address, "password": password})["state"])
+	back, err := url.Parse(page("signin/finish", map[string]any{"transaction": id})["redirect_to"].(string))
+	require.NoError(t, err)
+	third, err := app.Exchange(ctx, back.Query().Get("code"), oauth2.VerifierOption(verifier))
+	require.NoError(t, err)
+	tokens = append(tokens, third.RefreshToken)
+	again, err := provider.Verifier(&oidc.Config{ClientID: app.ClientID}).Verify(ctx, third.Extra("id_token").(string))
+	require.NoError(t, err)
+	require.Equal(t, identity.Subject, again.Subject)
+	require.Greater(t, signedIn(again), began)
+
 	res, err := http.PostForm(base+"/heimdall/revoke", url.Values{"client_id": {"cli_apptest"}, "token": {renewed.RefreshToken}})
 	require.NoError(t, err)
 	_ = res.Body.Close()

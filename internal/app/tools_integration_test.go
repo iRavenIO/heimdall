@@ -65,7 +65,7 @@ func (x *tooled) rows() []string {
 // or the error the client is told.
 func (x *tooled) ask(user string) (code, refused string) {
 	x.t.Helper()
-	sso, _, err := x.sessions.SetBrowser(context.Background(), "", user, []string{"pwd"}, x.clk.Now())
+	sso, _, err := x.sessions.SetBrowser(context.Background(), "", user, []string{"pwd"}, x.clk.Now(), 0)
 	require.NoError(x.t, err)
 	sum := sha256.Sum256([]byte(verifier))
 	res, body := x.raw("GET", "/heimdall/authorize?"+url.Values{"client_id": {"cli_grafana"}, "redirect_uri": {toolBack},

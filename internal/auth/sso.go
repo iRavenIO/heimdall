@@ -283,7 +283,7 @@ func (h *Handlers) signInOutside(ctx context.Context, t txn.Transaction, entry s
 		}
 		at = time.UnixMilli(stamped)
 	}
-	moved, err := h.Txns.Passed(ctx, t.ID, found.user.ID, at, "sso")
+	moved, err := h.Txns.PassedElsewhere(ctx, t.ID, found.user.ID, at, person.AuthTime, "sso")
 	if err != nil {
 		return err
 	}

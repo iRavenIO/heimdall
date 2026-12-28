@@ -250,7 +250,7 @@ func TestAccessToken_Claims(t *testing.T) {
 	got := f.create(t, public)
 	require.Equal(t, map[string]any{"iss": f.base + "/heimdall", "sub": f.user, "tid": f.tenant,
 		"aud": []any{"odin", public}, "sid": got.Session, "cid": public, "iat": now, "exp": now + 600,
-		"amr": []any{"pwd"}, "first_party": true}, claimsOf(t, got.Access),
+		"amr": []any{"pwd"}, "auth_time": now, "first_party": true}, claimsOf(t, got.Access),
 		"role, groups and attrs are absent when empty, and the time of the identities when it is not known")
 	require.EqualValues(t, 600, got.ExpiresIn)
 
