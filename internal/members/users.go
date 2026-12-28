@@ -271,6 +271,9 @@ func (h *Handlers) addUser(w http.ResponseWriter, r *http.Request) error {
 		if attributes, err = domain.ValidAttrs(in.Attributes); err != nil {
 			return httpx.Invalid("attributes")
 		}
+		if err := byPerson(c, "{}", attributes); err != nil {
+			return err
+		}
 	}
 	groups, err := h.groupList(ctx, in.Groups)
 	if err != nil {
@@ -331,9 +334,9 @@ func forbidden(err error) bool {
 	return errors.As(err, &e) && e.Code == "forbidden"
 }
 
-// onlyTheirs tells whether the two objects differ at most in attributes that the manager may write. One that is missing
-// differs too. What is no object is not judged here: ValidAttrs refuses it.
-func onlyTheirs(who credential.Caller, before, after string) bool {
+// changedAttrs names the attributes in which the two objects differ. One that is missing differs too. known and ok say whether
+// each text is an object.
+func changedAttrs(before, after string) (names []string, known, ok bool) {
 	read := func(text string) (out map[string]any, ok bool) {
 		d := json.NewDecoder(strings.NewReader(text))
 		d.UseNumber()
@@ -341,28 +344,46 @@ func onlyTheirs(who credential.Caller, before, after string) bool {
 	}
 	old, known := read(before)
 	now, ok := read(after)
-	if !ok {
-		return true
-	}
-	if !known {
-		return false
-	}
-	differs := func(name string) bool {
-		a, in := old[name]
-		b, stays := now[name]
-		return in != stays || !reflect.DeepEqual(a, b)
-	}
-	for name := range now {
-		if differs(name) && !authz.HoldsFor(who, attributeWrite, name) {
-			return false
+	for name, b := range now {
+		if a, in := old[name]; !in || !reflect.DeepEqual(a, b) {
+			names = append(names, name)
 		}
 	}
 	for name := range old {
-		if differs(name) && !authz.HoldsFor(who, attributeWrite, name) {
-			return false
+		if _, stays := now[name]; !stays {
+			names = append(names, name)
 		}
 	}
-	return true
+	return names, known, ok
+}
+
+// onlyTheirs tells whether the two objects differ at most in attributes that the manager may write. What is no object is
+// not judged here: ValidAttrs refuses it.
+func onlyTheirs(who credential.Caller, before, after string) bool {
+	names, known, ok := changedAttrs(before, after)
+	if !ok {
+		return true
+	}
+	return known && !slices.ContainsFunc(names, func(name string) bool { return !authz.HoldsFor(who, attributeWrite, name) })
+}
+
+// byPerson refuses a change of an attribute that only a signed-in person may write, unless one makes it who may: the
+// owner, an administrator, or a manager with the right for this attribute.
+func byPerson(who credential.Caller, before, after string) error {
+	names, _, _ := changedAttrs(before, after)
+	for _, name := range names {
+		if !domain.ByPerson(name) {
+			continue
+		}
+		may := authz.Holds(who, usersWrite)
+		if who.Role == authz.Manager {
+			may = authz.HoldsFor(who, attributeWrite, name)
+		}
+		if !may || who.Key != "" {
+			return errs.New("forbidden", map[string]any{"reason": "attribute_by_person", "attribute": name})
+		}
+	}
+	return nil
 }
 
 // changeUser is PATCH /heimdall/v1/users/{id}.
@@ -427,6 +448,9 @@ func (h *Handlers) changeUser(w http.ResponseWriter, r *http.Request) error {
 		// Once more, of the form in which they are kept.
 		if narrow && !onlyTheirs(who, m.Attributes, c.Attributes) {
 			return errs.New("forbidden")
+		}
+		if err := byPerson(who, m.Attributes, c.Attributes); err != nil {
+			return err
 		}
 		fields = append(fields, "attributes")
 	}

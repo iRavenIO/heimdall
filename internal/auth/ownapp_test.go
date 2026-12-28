@@ -12,7 +12,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/domain"
 )
 
-var everything = []string{"openid", "email", "profile", "offline_access", "huginn.call", "muninn.user", "forseti.effective"}
+var everything = []string{"openid", "email", "profile", "offline_access", "huginn.call", "muninn.user", "forseti.effective", "brokkr.index"}
 
 // ownScreens lets the client third begin a sign-in with its own screens and gives it a list of scopes.
 func (f *fixture) ownScreens(marked bool) {

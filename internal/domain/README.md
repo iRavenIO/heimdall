@@ -31,6 +31,8 @@ address, err := domain.ParseAddress("Ann@Example.com") // address.Norm is "ann@e
 - `Check` does the same work with no stored hash, so that the time tells nothing.
 - A stored hash may ask only for bounded memory and time (`maxMemory`, `maxTime`, `maxLanes`).
 - At most `HashesAtOnce` passwords are hashed at once; the program makes one `Hasher`.
+- `properties` in `attrs.go` holds what Heimdall knows of single attributes. One marked `byPerson` is written, changed and removed only by a signed-in owner or administrator, or by a manager with the right for exactly this attribute; never by a key. Mark every attribute that lets its holder do something in a product. `brokkr_publish`, a boolean, lets a person offer a skill at Brokkr.
+- A token and the record of a user carry an attribute only when the setting `heimdall.token.attribute_names` names it. A product reads a missing one as no.
 - A new key scope is added to `keyScopes` in the same release as the product that names it. No scope of members, configuration, keys or the owner goes there.
 
 ## Test

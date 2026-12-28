@@ -17,6 +17,20 @@ var errAttrs = errors.New("domain: attributes are an object of names and simple 
 // AttrName says whether a string can be the name of an attribute.
 func AttrName(name string) bool { return attrName.MatchString(name) }
 
+// property is what Heimdall itself holds of an attribute. Most have none: the installation names them as it likes.
+type property struct {
+	// byPerson: only a signed-in person writes it, never a key, and a manager only with the right for this one attribute.
+	// It is for an attribute that lets its holder do something in a product.
+	byPerson bool
+}
+
+var properties = map[string]property{
+	"brokkr_publish": {byPerson: true}, // may offer a skill at Brokkr
+}
+
+// ByPerson says whether only a signed-in person may write the attribute.
+func ByPerson(name string) bool { return properties[name].byPerson }
+
 // ValidAttrs checks a user's attributes and gives the form they are kept in.
 func ValidAttrs(raw []byte) (string, error) {
 	var in map[string]any
