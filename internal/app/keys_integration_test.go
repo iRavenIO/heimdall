@@ -171,6 +171,20 @@ func TestKey_ForbiddenScope(t *testing.T) {
 	w.makeKey(w.signIn(w.person("admin")), `{"name":"n","scopes":["heimdall.users.write","act_for_user"]}`)
 }
 
+func TestKeyScopes_List(t *testing.T) {
+	w, _, developer := newKeys(t)
+	const path = "/heimdall/v1/key-scopes"
+	list := w.call("GET", path, w.signIn(w.person("reader")), "")
+	require.Equal(t, 200, list.status, list.raw)
+	require.Contains(t, list.raw, `{"scope":"heimdall.users.write","roles":["owner","admin"],"strong":true}`)
+	require.Contains(t, list.raw, `{"scope":"heimdall.users.read","roles":["owner","admin","developer"],"strong":false}`)
+	w.refused(w.call("GET", path, w.key("heimdall.keys.read", "heimdall.users.write"), ""), 403, "forbidden")
+	w.refused(w.call("GET", path, w.signIn(w.person("")), ""), 403, "forbidden")
+	for _, scope := range []string{"heimdall.users.write", "heimdall.groups.write"} {
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["`+scope+`"]}`), 403, "forbidden")
+	}
+}
+
 func TestKey_ScopesOfVor(t *testing.T) {
 	w, _, developer := newKeys(t)
 	ask := func(token, scope string) reply {

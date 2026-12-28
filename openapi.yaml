@@ -825,6 +825,25 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/key-scopes:
+    get:
+      operationId: listKeyScopes
+      summary: Every scope a key of the installation may hold, by name, with the roles that may give it. A signed-in member with heimdall.keys.read.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: The scopes. A key with a strong one decides over access by group and attribute in every product, like an administrator.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [scopes], properties: { scopes: { type: array, items: { $ref: "#/components/schemas/KeyScope" } } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/key-clients:
     get:
       operationId: listKeyClients
@@ -2361,6 +2380,7 @@ components:
     User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, passkeys, providers, totp], properties: { password: { type: boolean }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
+    KeyScope: { type: object, additionalProperties: false, required: [scope, roles, strong], properties: { scope: { type: string }, roles: { type: array, items: { type: string } }, strong: { type: boolean } } }
     KeyClient: { type: object, additionalProperties: false, required: [id, name, created_by, created_at, live_keys], properties: { id: { type: string }, name: { type: string }, created_by: { type: string }, created_at: { type: string }, live_keys: { type: integer } } }
     Key: { type: object, additionalProperties: false, required: [id, name, hint, owner_user, client, scopes, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
     Redirect:
