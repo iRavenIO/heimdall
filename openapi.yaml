@@ -802,7 +802,7 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: createKey
-      summary: Make a key of the installation. A signed-in member with heimdall.keys.write who holds every scope asked for.
+      summary: Make a key of the installation. A signed-in member with heimdall.keys.write who holds every scope asked for. brokkr.offer needs act_for_user beside it.
       security: [{ bearer: [] }]
       requestBody:
         required: true
@@ -1709,7 +1709,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user, forseti.effective, brokkr.index, saga.ingest and vor.send; huginn.call when left out. forseti.effective reads the policy that holds for the user, brokkr.index the skills that are shared with them. saga.ingest sends records of calls, vor.send the records of a device, and neither reads content; no application may have these two. Also the scopes that the deployment declares for such keys" }, expires_at: { type: string } } }
+            schema: { type: object, required: [name], properties: { name: { type: string }, scopes: { type: array, items: { type: string }, description: "of huginn.call, muninn.user, forseti.effective, brokkr.index, brokkr.offer, saga.ingest and vor.send; huginn.call when left out. brokkr.offer offers a version at Brokkr and is refused with 403 to a user who may not publish there; no application may have it. forseti.effective reads the policy that holds for the user, brokkr.index the skills that are shared with them. saga.ingest sends records of calls, vor.send the records of a device, and neither reads content; no application may have these two. Also the scopes that the deployment declares for such keys" }, expires_at: { type: string } } }
       responses:
         "201":
           description: The key, with its secret once.

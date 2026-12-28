@@ -495,6 +495,9 @@ func (h *Handlers) addOwnKey(w http.ResponseWriter, r *http.Request) error {
 	if len(scopes) == 0 || slices.ContainsFunc(scopes, func(s string) bool { return !slices.Contains(allowed, s) }) {
 		return httpx.Invalid("scopes")
 	}
+	if err := h.mayOffer(ctx, m.user.ID, scopes); err != nil {
+		return err
+	}
 	now := h.Clock.Now()
 	var expires time.Time
 	if in.ExpiresAt != nil {
@@ -512,6 +515,9 @@ func (h *Handlers) addOwnKey(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !made {
+		if err := h.mayOffer(ctx, m.user.ID, scopes); err != nil {
+			return err
+		}
 		return errs.New("invalid_request", map[string]any{"field": "keys", "limit": "10"})
 	}
 	if err := h.publishOwnKey(ctx, k, hash); err != nil {
@@ -521,6 +527,21 @@ func (h *Handlers) addOwnKey(w http.ResponseWriter, r *http.Request) error {
 	h.changed(ctx, m.user.ID, "key_added")
 	w.Header().Set("Cache-Control", "no-store")
 	return httpx.JSON(w, http.StatusCreated, keys.Shown(k, raw))
+}
+
+// mayOffer refuses scopes that offer at Brokkr to a user who may not publish there.
+func (h *Handlers) mayOffer(ctx context.Context, user string, scopes []string) error {
+	if !domain.Offers(scopes) {
+		return nil
+	}
+	p, err := h.Accounts.Profile(ctx, user)
+	if err != nil {
+		return err
+	}
+	if !domain.MayPublish(p.Role, p.Attributes) {
+		return errs.New("forbidden", map[string]any{"scope": "brokkr.offer"})
+	}
+	return nil
 }
 
 func (h *Handlers) publishOwnKey(ctx context.Context, k store.Key, hash string) error {
