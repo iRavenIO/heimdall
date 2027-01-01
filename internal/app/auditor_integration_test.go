@@ -30,6 +30,13 @@ func claims(t *testing.T, token string) map[string]any {
 
 func (w *world) in(d time.Duration) time.Time { return w.clk.Now().Add(d).UTC().Truncate(time.Second) }
 
+// again signs the user in after their sessions ended: a sign-in counts only when it is later than that end.
+func (w *world) again(user string) string {
+	w.t.Helper()
+	w.clk.Add(time.Second)
+	return w.signIn(user)
+}
+
 // auditor makes the user an auditor until the end, as an administrator does.
 func (w *world) auditor(token, user string, ends time.Time) reply {
 	w.t.Helper()
@@ -113,7 +120,7 @@ func TestAuditor_ARoleWithAnEnd(t *testing.T) {
 	require.Equal(t, 200, got.status, got.raw)
 	require.Equal(t, sooner.Format(milli), got.body["expires_at"])
 	w.out(token)
-	token = w.signIn(user)
+	token = w.again(user)
 	require.EqualValues(t, sooner.Unix(), claims(t, token)["exp"], "the token does not outlive the role")
 	require.Len(t, w.messages("odin.heimdall.member.changed"), 1, "the role did not change")
 
@@ -211,11 +218,12 @@ func TestAuditor_GrantsToOneAuditor(t *testing.T) {
 	require.Contains(t, list.raw, `"permission":"`+content+`"`)
 
 	// An earlier end of the grant ends the sessions, and the new token ends with the grant.
-	got = w.grant(owner, user, content, w.in(10*time.Minute))
+	grantEnd := w.in(10 * time.Minute)
+	got = w.grant(owner, user, content, grantEnd)
 	require.Equal(t, 200, got.status, got.raw)
 	w.out(token)
-	token = w.signIn(user)
-	require.EqualValues(t, w.in(10*time.Minute).Unix(), claims(t, token)["exp"])
+	token = w.again(user)
+	require.EqualValues(t, grantEnd.Unix(), claims(t, token)["exp"])
 	w.clk.Add(10 * time.Minute)
 	w.out(token)
 	said = claims(t, w.signIn(user))
@@ -230,7 +238,7 @@ func TestAuditor_GrantsToOneAuditor(t *testing.T) {
 	w.refused(w.call("DELETE", membersPath+"/"+user+"/grants/"+identity, admin, ""), 403, "forbidden")
 	require.Equal(t, 204, w.call("DELETE", membersPath+"/"+user+"/grants/"+identity, owner, "").status)
 	w.out(token)
-	require.NotContains(t, claims(t, w.signIn(user)), "rights")
+	require.NotContains(t, claims(t, w.again(user)), "rights")
 	require.Equal(t, 204, w.call("DELETE", membersPath+"/"+user+"/grants/"+identity, owner, "").status)
 	var changes []string
 	for _, m := range w.messages("odin.heimdall.member.grant_changed") {
@@ -247,7 +255,7 @@ func TestAuditor_GrantsToOneAuditor(t *testing.T) {
 	require.Equal(t, 200, w.grant(owner, other, content, w.in(time.Hour)).status)
 	require.Equal(t, 200, w.call("PUT", membersPath+"/"+other, w.signIn(w.person("admin")), `{"role":"reader"}`).status)
 	require.Equal(t, []string{user}, read(t, w.db, `SELECT DISTINCT user_id FROM heimdall_member_grant`))
-	require.NotContains(t, claims(t, w.signIn(other)), "rights")
+	require.NotContains(t, claims(t, w.again(other)), "rights")
 
 	// The upkeep takes the grants that ended, and those of a role that ended.
 	w.clk.Add(time.Hour)
