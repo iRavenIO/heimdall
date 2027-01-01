@@ -176,7 +176,7 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 	ctx := context.Background()
 	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_key_client`}, rq.Stmt{SQL: `DROP INDEX heimdall_key_of_client`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_key DROP COLUMN client_id`}, rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN signin_changed_at`},
-		rq.Stmt{SQL: `ALTER TABLE heimdall_password DROP COLUMN set_by_other`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_password DROP COLUMN set_by_other`}, rq.Stmt{SQL: `DROP TABLE heimdall_signer`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at) VALUES ('usr_old', ?, 'h', 1)`, Args: []any{s.stack.Tenant}},
 		rq.Stmt{SQL: `DELETE FROM heimdall_schema_migration WHERE number >= 6`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)

@@ -840,6 +840,124 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-uses:
+    get:
+      operationId: listSigningUses
+      summary: What the services take signing keys for, as the setting heimdall.signing.uses says it. A signed-in person.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: The uses. An entry of the setting that is wrong is left out.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [uses], properties: { uses: { type: array, items: { $ref: "#/components/schemas/SigningUse" } } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-keys:
+    get:
+      operationId: listSigningKeys
+      summary: The caller's own signing keys, the newest first, revoked or not. With owner=all an owner or an administrator sees those of everybody. No secret is given.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: owner, in: query, schema: { type: string, enum: [all] } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: A page of signing keys.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [signing_keys, next_cursor], properties: { signing_keys: { type: array, items: { $ref: "#/components/schemas/SigningKey" } }, next_cursor: { type: [string, "null"] } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createSigningKey
+      summary: Make a signing key of the caller's own. A signed-in person who proved who they are in the last 10 minutes; no key and no other application.
+      description: >-
+        A signing key is a secret that its owner signs with and never sends. The secret is sealed for the one service
+        of the use, which alone can read it, and is in this answer and nowhere else. A signing key is no credential:
+        no route takes it as a bearer value. Never kept by a repeat.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [service, use, name, expires_at], properties: { service: { type: string }, use: { type: string }, name: { type: string, maxLength: 100 }, expires_at: { type: string, format: date-time, description: "After now, and within max_days of the use." } } }
+      responses:
+        "201":
+          description: The signing key, with its secret this once.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SigningKey"
+                  - { type: object, required: [secret], properties: { secret: { type: string } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-keys/{id}:
+    get:
+      operationId: getSigningKey
+      summary: One signing key, revoked or not. Its secret is never given. The owner of the key, or an owner or an administrator of the installation.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The signing key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SigningKey" }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: endSigningKey
+      summary: End a signing key. Its record is gone from the cache when this answers. Safe to repeat. The owner of the key, or an owner or an administrator of the installation.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: The signing key is ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/key-scopes:
     get:
       operationId: listKeyScopes
@@ -2499,6 +2617,8 @@ components:
     User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
+    SigningUse: { type: object, additionalProperties: false, required: [service, use, max_days, text], properties: { service: { type: string, description: "The one service that can read the secrets of this use." }, use: { type: string }, max_days: { type: integer }, text: { type: string } } }
+    SigningKey: { type: object, required: [id, public_id, service, use, name, owner, owner_kind, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, public_id: { type: string, description: "What the caller sends with a signature. It is no secret." }, service: { type: string }, use: { type: string }, name: { type: string }, owner: { type: string }, owner_kind: { type: string, enum: [user, bot, client] }, expires_at: { type: string }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
     KeyScope: { type: object, additionalProperties: false, required: [scope, roles, strong, source], properties: { scope: { type: string }, roles: { type: array, items: { type: string } }, strong: { type: boolean }, source: { type: string, enum: [code, file], description: "file: declared by the deployment" } } }
     KeyClient: { type: object, additionalProperties: false, required: [id, name, created_by, created_at, live_keys], properties: { id: { type: string }, name: { type: string }, created_by: { type: string }, created_at: { type: string }, live_keys: { type: integer } } }
     Key: { type: object, additionalProperties: false, required: [id, name, hint, owner_user, client, scopes, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
