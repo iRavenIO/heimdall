@@ -885,6 +885,29 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/keys/{id}/name:
+    get:
+      operationId: getKeyName
+      summary: The name of a key, revoked or not, and nothing else of it. For a key that holds heimdall.keys.name.read; no role holds that.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The id and the name.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/keys/{id}:
     get:
       operationId: getKey

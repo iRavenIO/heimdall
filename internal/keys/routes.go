@@ -2,6 +2,7 @@
 package keys
 
 import (
+	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
@@ -31,6 +32,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	write := authz.Rule{Permission: "heimdall.keys.write"}
 	rt.Handle("GET /heimdall/v1/keys", h.list, read)
 	rt.Handle("GET /heimdall/v1/keys/{id}", h.one, read)
+	rt.Handle("GET /heimdall/v1/keys/{id}/name", h.name, authz.Rule{Permission: domain.KeyNameScope})
 	// No httpx.Idempotent here: it would keep the answer, and with it the secret, in the cache.
 	rt.Handle("POST /heimdall/v1/keys", h.Sessions.Giving(h.create), write)
 	rt.Handle("DELETE /heimdall/v1/keys/{id}", h.remove, write)

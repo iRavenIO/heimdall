@@ -55,6 +55,15 @@ A key that acts for no person can belong to a key client: a schedule, a service 
 | `odin.heimdall.key.created`, `.revoked` | `key`, `by`, and `client` when there is one |
 
 
+## The name of a key, for a service
+
+A service that keeps a record of who did something knows a key by its id. With a key of its own that holds `heimdall.keys.name.read` it reads the name: `GET /heimdall/v1/keys/{id}/name` answers `{"id","name"}` and nothing else.
+
+- Only an owner or an administrator gives the scope. A user's own key cannot hold it, and no role holds it: a person reads a key with `heimdall.keys.read`.
+- The scope opens no other route of the keys.
+- Heimdall keeps the row of a revoked key, so its name is still answered. An id that never was a key answers `404`.
+- The name is in no token, no published record, no log line and no event.
+
 ## Keys of programs that start work
 
 A program of the organisation, such as a build, has an installation key. Four scopes are for it. Only an owner or an administrator gives one, and a user's own key cannot hold any of them.
