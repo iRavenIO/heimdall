@@ -891,6 +891,8 @@ func TestMemberRoutes_Refusals(t *testing.T) {
 		{"PATCH", clientsPath + "/cli_none", `{"version":1}`},
 		{"DELETE", clientsPath + "/cli_none", ""},
 		{"POST", clientsPath + "/cli_none/secret", ""},
+		{"PUT", membersPath + "/" + target + "/grants/vor.content.read", `{"expires_at":"2030-01-01T00:00:00Z"}`},
+		{"DELETE", membersPath + "/" + target + "/grants/vor.content.read", ""},
 	}
 	var mine []string
 	for _, r := range w.routes {
@@ -911,23 +913,25 @@ func TestMemberRoutes_Refusals(t *testing.T) {
 		}
 	}
 	require.Equal(t, map[string]string{
-		"GET /heimdall/v1/members":                 "heimdall.members.read",
-		"PUT /heimdall/v1/members/{id}":            "heimdall.members.write",
-		"DELETE /heimdall/v1/members/{id}":         "heimdall.members.write",
-		"POST /heimdall/v1/members/transfer-owner": "heimdall.owner.transfer",
-		"GET /heimdall/v1/invites":                 "heimdall.members.read",
-		"POST /heimdall/v1/invites":                "heimdall.users.create",
-		"DELETE /heimdall/v1/invites/{id}":         "heimdall.users.create",
-		"GET /heimdall/v1/providers":               "heimdall.providers.read",
-		"POST /heimdall/v1/providers":              "heimdall.config.write",
-		"PATCH /heimdall/v1/providers/{id}":        "heimdall.config.write",
-		"DELETE /heimdall/v1/providers/{id}":       "heimdall.config.write",
-		"POST /heimdall/v1/providers/{id}/test":    "heimdall.config.write",
-		"GET /heimdall/v1/clients":                 "heimdall.config.read",
-		"POST /heimdall/v1/clients":                "heimdall.config.write",
-		"PATCH /heimdall/v1/clients/{id}":          "heimdall.config.write",
-		"DELETE /heimdall/v1/clients/{id}":         "heimdall.config.write",
-		"POST /heimdall/v1/clients/{id}/secret":    "heimdall.config.write",
+		"GET /heimdall/v1/members":                             "heimdall.members.read",
+		"PUT /heimdall/v1/members/{id}":                        "heimdall.members.write",
+		"DELETE /heimdall/v1/members/{id}":                     "heimdall.members.write",
+		"PUT /heimdall/v1/members/{id}/grants/{permission}":    "heimdall.members.write",
+		"DELETE /heimdall/v1/members/{id}/grants/{permission}": "heimdall.members.write",
+		"POST /heimdall/v1/members/transfer-owner":             "heimdall.owner.transfer",
+		"GET /heimdall/v1/invites":                             "heimdall.members.read",
+		"POST /heimdall/v1/invites":                            "heimdall.users.create",
+		"DELETE /heimdall/v1/invites/{id}":                     "heimdall.users.create",
+		"GET /heimdall/v1/providers":                           "heimdall.providers.read",
+		"POST /heimdall/v1/providers":                          "heimdall.config.write",
+		"PATCH /heimdall/v1/providers/{id}":                    "heimdall.config.write",
+		"DELETE /heimdall/v1/providers/{id}":                   "heimdall.config.write",
+		"POST /heimdall/v1/providers/{id}/test":                "heimdall.config.write",
+		"GET /heimdall/v1/clients":                             "heimdall.config.read",
+		"POST /heimdall/v1/clients":                            "heimdall.config.write",
+		"PATCH /heimdall/v1/clients/{id}":                      "heimdall.config.write",
+		"DELETE /heimdall/v1/clients/{id}":                     "heimdall.config.write",
+		"POST /heimdall/v1/clients/{id}/secret":                "heimdall.config.write",
 	}, rules)
 	for i, r := range routes {
 		w.refused(w.call(r.method, r.path, "", r.body), 401, "missing_credentials")
