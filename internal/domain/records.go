@@ -42,6 +42,9 @@ type Client struct {
 	Scopes []string
 	// OwnApp says that the owner marked the client as the installation's own.
 	OwnApp bool
+	// Audiences are the products for which alone the client may ask a token. They come from the id and are not kept in
+	// the rows.
+	Audiences []string
 }
 
 // Allowed are the scopes the client may have.

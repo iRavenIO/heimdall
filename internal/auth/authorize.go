@@ -61,7 +61,17 @@ func (h *Handlers) client(ctx context.Context, id string) (domain.Client, bool, 
 	if id == domain.ClientConsole || id == domain.ClientPortal {
 		c.RedirectURIs, c.LogoutURIs = domain.FirstPartyAddresses(id, h.BaseURL)
 	}
+	c.Audiences = domain.ClientAudiences(id)
 	return c, true, nil
+}
+
+// secondsOf reads max_age: digits only, and no more than nine of them.
+func secondsOf(text string) (time.Duration, bool) {
+	if text == "" || len(text) > 9 || strings.ContainsFunc(text, func(r rune) bool { return r < '0' || r > '9' }) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(text)
+	return time.Duration(n) * time.Second, err == nil
 }
 
 // withQuery adds parameters to an address without rewriting what it has.
@@ -153,6 +163,15 @@ func (h *Handlers) authorize(w http.ResponseWriter, r *http.Request) error {
 		!slices.Contains(scopes, "openid") || (none && len(prompts) > 1) {
 		return redirect(w, back(to, "invalid_request", state))
 	}
+	// max_age of OpenID Connect: a sign-in that is older than so many seconds is made again.
+	oldest, limited := time.Duration(0), false
+	if values, asked := q["max_age"]; asked {
+		seconds, ok := secondsOf(values[0])
+		if !ok {
+			return redirect(w, back(to, "invalid_request", state))
+		}
+		oldest, limited = seconds, true
+	}
 
 	// A caller with no credentials makes transactions here, so it is held to the throttle of sign-in starts.
 	ok, retry, err := h.Limits.SignInStart(ctx, httpx.ClientAddress(r, h.Proxies))
@@ -194,6 +213,11 @@ func (h *Handlers) authorize(w http.ResponseWriter, r *http.Request) error {
 				return broken(w, r, err)
 			}
 			found = !given
+		}
+		if found && limited {
+			// A time that is not known is too old: the person proves again who they are.
+			at := held.ProvenAt()
+			found = !at.IsZero() && h.Clock.Now().Sub(at) <= oldest
 		}
 		if found {
 			moved, err := h.Txns.PassedElsewhere(ctx, t.ID, held.User, time.UnixMilli(held.AuthTime), held.Proven, held.AMR...)

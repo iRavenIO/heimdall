@@ -221,10 +221,24 @@ func (h *Handlers) token(w http.ResponseWriter, r *http.Request) error {
 		}
 		return oauth(w, http.StatusUnauthorized, "invalid_client", "The client is unknown or its secret is wrong.")
 	}
+	// resource of RFC 8707: a token for one product alone, at a renewal, for a client that may ask for it. It is decided
+	// before the refresh token is taken, so a refusal leaves the token to be used again.
+	audience := ""
+	if resource, asked := form["resource"]; asked {
+		client, found, err := h.client(r.Context(), who.id)
+		if err != nil {
+			return failed(w, r, err)
+		}
+		name, known := domain.AudienceOf(resource[0], h.BaseURL)
+		if grant != "refresh_token" || !found || !known || !slices.Contains(client.Audiences, name) {
+			return oauth(w, http.StatusBadRequest, "invalid_target", "No token is made for this resource.")
+		}
+		audience = name
+	}
 	if grant == "authorization_code" {
 		return h.exchange(w, r, who.id, form)
 	}
-	tokens, err := h.Sessions.Renew(r.Context(), form.Get("refresh_token"), who.id, strings.Fields(form.Get("scope"))...)
+	tokens, err := h.Sessions.RenewFor(r.Context(), form.Get("refresh_token"), who.id, audience, strings.Fields(form.Get("scope"))...)
 	if errors.Is(err, sess.ErrScope) {
 		return oauth(w, http.StatusBadRequest, "invalid_scope", "A renewal asks for no more than was granted.")
 	}

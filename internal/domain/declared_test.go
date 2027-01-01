@@ -50,7 +50,7 @@ func TestParseScopes_Refuses(t *testing.T) {
 		"text of two lines":    {entry(`,"text":"a\nb"`), a + "the text holds"},
 		"text that turns":      {entry(`,"text":"a\u202eb"`), a + "the text holds"},
 		"long text":            {entry(`,"text":"` + strings.Repeat("a", maxScopeText+1) + `"`), a + "the text is longer"},
-		"client scopes":        {many(13, client), `entry 13 ("example.s12"): more than 12 scopes`},
+		"client scopes":        {many(11, client), `entry 11 ("example.s10"): more than 10 scopes`},
 	} {
 		_, err := ParseScopes([]byte(c.raw))
 		require.ErrorContains(t, err, c.want, name)
@@ -69,7 +69,7 @@ func TestParseScopes_Refuses(t *testing.T) {
 	}
 
 	// What is just within the limits.
-	for name, raw := range map[string]string{"none": `[]`, "entries": many(mostDeclared, ""), "client scopes": many(12, client),
+	for name, raw := range map[string]string{"none": `[]`, "entries": many(mostDeclared, ""), "client scopes": many(10, client),
 		"name": second(`{"scope":"example.` + strings.Repeat("a", 28) + `.` + strings.Repeat("b", 27) + `","roles":["owner"]}`),
 		"text": entry(`,"text":"` + strings.Repeat("a", maxScopeText) + `"`)} {
 		_, err := ParseScopes([]byte(raw))

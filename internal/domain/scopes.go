@@ -34,7 +34,8 @@ var keyScopes = func() map[string][]string {
 		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
 		"muninn.user", "muninn.shared.read", "muninn.shared.write",
 		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send",
-		"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read"} {
+		"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read",
+		"bifrost.call", "bifrost.catalogue.read"} {
 		m[s] = all
 	}
 	return m
@@ -114,6 +115,10 @@ func KeyScopes() []ScopeInfo {
 // application.
 var productScopes = []string{"huginn.call", "muninn.user", "forseti.effective", "brokkr.index"}
 
+// appScopes are scopes of a product that a key of the installation and another application may hold, and no key of a
+// user's own: a call at an outside service with a person's account is not left to a key that the person made alone.
+var appScopes = []string{"bifrost.call", "bifrost.catalogue.read"}
+
 // DefaultKeyScopes are what a user's own key holds when it is made without a list. A scope that opens a user's own
 // data is given only to a key that asks for it by name.
 func DefaultKeyScopes() []string { return []string{"huginn.call"} }
@@ -126,7 +131,7 @@ func UserKeyScopes() []string {
 }
 
 // ProductScopes are the scopes of a client that open a route of a product.
-func ProductScopes() []string { return slices.Concat(productScopes, declaredClient()) }
+func ProductScopes() []string { return slices.Concat(productScopes, appScopes, declaredClient()) }
 
 // SignInScopes are the scopes of OpenID Connect, which every client may have unless its list says less.
 func SignInScopes() []string { return []string{"openid", "email", "profile", "offline_access"} }

@@ -43,6 +43,14 @@ paths:
                 scope:
                   type: string
                   description: With refresh_token. Less than was granted, for this access token only; more is invalid_scope.
+                resource:
+                  type: string
+                  description: >-
+                    With refresh_token, for the console and the portal (RFC 8707). The base address and the name of a
+                    product, now only "<base>/bifrost". The access token then has that product as its one audience and
+                    lives 5 minutes; its cid, sub and auth_time are those of the session. Every other product refuses
+                    it. Another value, another client or another grant is invalid_target, and the refresh token is left
+                    as it was.
                 code:
                   type: string
                 redirect_uri:
@@ -137,6 +145,13 @@ paths:
         - { name: state, in: query, schema: { type: string } }
         - { name: nonce, in: query, schema: { type: string } }
         - { name: prompt, in: query, schema: { type: string } }
+        - name: max_age
+          in: query
+          description: >-
+            Seconds, as OpenID Connect describes it. When the person's sign-in in this browser is older, or its time is
+            not known, they sign in again before a code is given; with prompt=none the client gets login_required.
+            A value that is no whole number of at most nine digits is invalid_request.
+          schema: { type: integer, minimum: 0 }
         - { name: login_hint, in: query, schema: { type: string } }
         - name: provider
           in: query

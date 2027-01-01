@@ -71,7 +71,7 @@ func ParseScopes(raw []byte) ([]DeclaredScope, error) {
 	}
 	out := []DeclaredScope{}
 	own, seen := ownProducts(), map[string]bool{}
-	clients, mostClients := 0, mostTokenScopes-len(SignInScopes())-len(productScopes)
+	clients, mostClients := 0, mostTokenScopes-len(SignInScopes())-len(productScopes)-len(appScopes)
 	for i, entry := range entries {
 		var e DeclaredScope
 		d := json.NewDecoder(bytes.NewReader(entry))

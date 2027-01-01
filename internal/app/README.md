@@ -25,7 +25,7 @@ Starts each service of Heimdall: it reads the boot settings, opens the stores an
 | `scope` | the name, with the product in front, at most 64 characters. No product whose scopes are in the program | refused |
 | `roles` | who may give it to a key: `owner`, and `admin` and `developer` if they may too. It gives no role a right | refused |
 | `user_key` | a key of a user's own may hold it | no |
-| `client` | an application may ask for it. Its token then tells the service the groups and the published attributes of the user. At most 12 entries, because a token holds 20 scopes | no |
+| `client` | an application may ask for it. Its token then tells the service the groups and the published attributes of the user. At most 10 entries, because a token holds 20 scopes | no |
 | `strong` | a page warns before a key with it is made. `developer` may not give such a scope | no |
 | `text` | one English sentence for the page of consent, at most 200 characters. Needed with `client`. It is plain text: a page escapes it | none |
 

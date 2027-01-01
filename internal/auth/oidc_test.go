@@ -254,7 +254,7 @@ func TestDiscovery(t *testing.T) {
 		"response_types_supported": {"code"}, "grant_types_supported": {"authorization_code", "refresh_token"},
 		"subject_types_supported": {"public"}, "id_token_signing_alg_values_supported": {"ES256"},
 		"code_challenge_methods_supported":      {"S256"},
-		"scopes_supported":                      {"openid", "email", "profile", "offline_access", "huginn.call", "muninn.user", "forseti.effective", "brokkr.index"},
+		"scopes_supported":                      {"openid", "email", "profile", "offline_access", "huginn.call", "muninn.user", "forseti.effective", "brokkr.index", "bifrost.call", "bifrost.catalogue.read"},
 		"token_endpoint_auth_methods_supported": {"none", "client_secret_basic", "client_secret_post"},
 	} {
 		require.Equal(t, want, a.body[name], name)
