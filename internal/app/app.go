@@ -26,6 +26,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/members"
 	"github.com/iRavenIO/heimdall/internal/publish"
+	"github.com/iRavenIO/heimdall/internal/runs"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/signers"
 	"github.com/iRavenIO/heimdall/internal/sso"
@@ -285,6 +286,11 @@ func (p *program) members() *members.Handlers {
 }
 
 // handlers of the service `keys`.
+func (p *program) runs(verifier *credential.Verifier) *runs.Handlers {
+	return &runs.Handlers{Store: p.store(), Records: publish.Run{Cache: p.cache}, Signer: p.signer, Verifier: verifier, Settings: p.settings,
+		Clock: clock.System{}, BaseURL: p.baseURL, Tenant: p.tenant}
+}
+
 func (p *program) keys() *keys.Handlers {
 	return &keys.Handlers{Store: p.store(), Records: publish.Key{Cache: p.cache}, Cache: p.cache, Queue: p.queue,
 		Settings: p.settings, Clock: clock.System{}, Sessions: &sess.Manager{Cache: p.cache, Clock: clock.System{}, Settings: p.settings}}
@@ -377,6 +383,9 @@ func (p *program) upkeep(ctx context.Context, id string) {
 		}
 		if err := keys.Publish(ctx, keys.Clock.Now()); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "key_records.not_written", logx.ErrorKind("store"))
+		}
+		if err := p.runs(nil).Upkeep(ctx); err != nil && ctx.Err() == nil {
+			logx.Event(ctx, "runs.not_kept", logx.ErrorKind("store"))
 		}
 		if err := signers.Publish(ctx, signers.Clock.Now()); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "signing_records.not_written", logx.ErrorKind("store"))
@@ -543,15 +552,17 @@ func (p *program) ready(ctx context.Context) bool {
 
 // router builds the Handlers of the service and registers its routes.
 func (p *program) router() (*authz.Router, error) {
+	verifier := credential.NewVerifier(credential.Config{BaseURL: p.baseURL, Tenant: p.tenant}, p.cache, clock.System{})
 	rt := authz.NewRouter(authz.Deps{
 		Limits:       httpx.Limits{Product: product, Cache: p.cache, Clock: clock.System{}, Proxies: p.proxies},
 		BaseURL:      p.baseURL,
 		InstallState: p.install.Phase,
-		Verifier:     credential.NewVerifier(credential.Config{BaseURL: p.baseURL, Tenant: p.tenant}, p.cache, clock.System{}),
+		Verifier:     verifier,
 	})
 	switch p.service {
 	case "auth":
 		p.auth().Register(rt)
+		p.runs(verifier).Register(rt)
 	case "members":
 		p.members().Register(rt)
 	case "keys":

@@ -33,6 +33,8 @@ func Settings() *settings.Set {
 		number("heimdall.token.access_minutes", 10, 1, 60),
 		{Name: "heimdall.token.attribute_names", Type: "list", Default: []string{}, Max: at(10)},
 		number("heimdall.token.signing_key_days", 90, 7, 365),
+		// How many runs that were started by one run may live at once.
+		number("heimdall.run.max_children", 100, 0, 1000),
 		number("heimdall.session.max_days", 30, 1, 365),
 		// The upper limit is also the value of max_days, which a declaration cannot say.
 		number("heimdall.session.idle_days", 14, 1, 365),

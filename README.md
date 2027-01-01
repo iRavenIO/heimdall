@@ -94,6 +94,17 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 - The one exception is an attribute that only a person may write, such as `brokkr_publish`. No key sets, changes or removes it.
 - `GET /heimdall/v1/key-scopes` marks these scopes with `strong`, so that a page can warn before such a key is made.
 
+## Credentials for runs
+
+A run of an agent or a program on a server goes on after the access token of the user who started it has ended. The service that runs it asks for a token for that one run with `POST /heimdall/v1/run-credentials`, and ends it with `DELETE /heimdall/v1/run-credentials/{run}`.
+
+- **The key of the service** belongs to a key client, holds `heimdall.run.issue`, and for each scope that its runs may have `run:<scope>`, for example `run:huginn.call`. It cannot use such a scope itself. Only an owner or an administrator makes such a key.
+- **The token** names the user and the run, lasts at most 60 minutes, and holds the least of what was asked, what the key may pass on, and what the token of the user covers. A scope may name one thing, as `<scope>:<id>`; the product that owns the scope compares the id.
+- **A route takes it only when its rule says so.** No route of Heimdall does, except the two above.
+- **Renewal.** The service shows the token that the run has. After 24 hours without a token of the user it is refused.
+- **The end.** A run that is ended, and a user who is suspended or deleted, are refused everywhere within 5 seconds.
+- **A run may start runs** when its token holds `heimdall.run.issue`. Such a run never gets more or lasts longer than the one that started it, ends with it, and starts none itself. At most `heimdall.run.max_children` of them (100) live at once.
+
 ## Events
 
 Heimdall publishes these on the queue, for other products and for the audit log. They hold ids and roles, never an address or a name. An event can come twice.

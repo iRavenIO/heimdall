@@ -20,7 +20,7 @@ func TestKeyScopes(t *testing.T) {
 			require.ElementsMatch(t, []string{RoleOwner, RoleAdmin}, s.Roles, "nobody below an admin gives a strong scope")
 		}
 	}
-	require.Len(t, seen, len(keyScopes))
+	require.Len(t, seen, len(keyScopes)+len(RunScopes()))
 	require.Equal(t, []string{"heimdall.groups.write", "heimdall.users.write"}, strong)
 	KeyScopes()[0].Roles[0] = "reader"
 	require.NotContains(t, KeyScopes()[0].Roles, "reader", "the list is a copy")

@@ -16,6 +16,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0010_auditor.sql` | the role auditor, which has an end, and what the owner gives to one auditor beside it |
 | `0011_totp_off.sql` | a time-based code that waits to be taken off: when it goes, and who asked |
 | `0012_provider_groups.sql` | groups from a provider's claim: the claim's name, the table of the provider (`heimdall_provider_group`), and where a membership came from (`source`) |
+| `0013_run_grants.sql` | the grants of runs: for whom a run calls, and until when |
 
 ## Use
 

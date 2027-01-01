@@ -26,7 +26,7 @@ var keyScopes = func() map[string][]string {
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
 		"heimdall.groups.write", KeyNameScope, actForUser, "vor.content.read", "vor.export",
 		"vor.identity.read", "vor.holds.write", "vor.reviews.write",
-		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope,
+		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope, RunIssue,
 		"dagr.schedule.read", "dagr.schedule.run", "sleipnir.run", "huginn.ceiling.run"} {
 		m[s] = top
 	}
@@ -84,7 +84,7 @@ func KeyScope(scope string) ([]string, bool) {
 			return e.Roles, true
 		}
 	}
-	return nil, false
+	return forRun(scope)
 }
 
 // strongScopes let a key decide who has access by group and attribute in every product. Such a key is as strong as an admin
@@ -104,6 +104,14 @@ func KeyScopes() []ScopeInfo {
 	out := []ScopeInfo{}
 	for _, scope := range slices.Sorted(maps.Keys(keyScopes)) {
 		out = append(out, ScopeInfo{Scope: scope, Roles: slices.Clone(keyScopes[scope]), Strong: slices.Contains(strongScopes, scope), Source: "code"})
+	}
+	for _, scope := range RunScopes() {
+		roles, _ := forRun(forRuns + scope)
+		source := "code"
+		if slices.ContainsFunc(declared, func(e DeclaredScope) bool { return e.Scope == scope }) {
+			source = "file"
+		}
+		out = append(out, ScopeInfo{Scope: forRuns + scope, Roles: roles, Source: source})
 	}
 	for _, e := range declared {
 		out = append(out, ScopeInfo{Scope: e.Scope, Roles: slices.Clone(e.Roles), Strong: e.Strong, Source: "file"})
