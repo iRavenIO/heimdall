@@ -313,7 +313,7 @@ func TestKey_ScopesOfRunsOfAKey(t *testing.T) {
 		status, who := w.asKey(secret)
 		require.Equal(t, 200, status)
 		require.Equal(t, []string{scope}, who.Scopes)
-		require.Equal(t, client, who.Client, "the record names the key's client")
+		require.Equal(t, client, w.clientOf(secret), "the record names the key's client")
 		require.Empty(t, who.User, "the key acts for no person")
 	}
 	made := w.keyRows()
