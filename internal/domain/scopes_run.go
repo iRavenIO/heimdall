@@ -12,10 +12,10 @@ const (
 	forRuns = "run:"
 )
 
-// RunScopes are the scopes that the credential of a run may hold: what a user can allow another application, and saga.ingest.
-// None of them is a right of a role, and none reaches the members, the keys or the configuration.
+// RunScopes are the scopes that the credential of a run may hold: what a user can allow another application, saga.ingest,
+// and a ceiling for what the run itself spends. None of them reaches the members, the keys or the configuration.
 func RunScopes() []string {
-	out := slices.Concat(productScopes, []string{"saga.ingest", RunIssue}, declaredWhere(func(e DeclaredScope) bool { return e.UserKey }))
+	out := slices.Concat(productScopes, []string{"saga.ingest", "huginn.ceiling.run", RunIssue}, declaredWhere(func(e DeclaredScope) bool { return e.UserKey }))
 	slices.Sort(out)
 	return slices.Compact(out)
 }

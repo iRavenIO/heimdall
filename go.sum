@@ -50,8 +50,8 @@ github.com/google/go-tpm-tools v0.3.13-0.20230620182252-4639ecce2aba h1:qJEJcuLz
 github.com/google/go-tpm-tools v0.3.13-0.20230620182252-4639ecce2aba/go.mod h1:EFYHy8/1y2KfgTAsx7Luu7NGhoxtuVHnNo8jE7FikKc=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/iRavenIO/odin v0.0.0-20270101152542-364283e658c2 h1:Mm8mcjFH9k+EUmQP5AWwG/B4DAH6o/0cbpCMAzbYgvI=
-github.com/iRavenIO/odin v0.0.0-20270101152542-364283e658c2/go.mod h1:ufkrroiSoPD7UU4tqy6s7rZpGcQDKM0WwFAUS5XyGwA=
+github.com/iRavenIO/odin v0.0.0-20270101153145-5ca2887f6a59 h1:4HflZ6Gh5Pd4gjsWXs2dfVyd+0X7yy/HcpPXNji5w5k=
+github.com/iRavenIO/odin v0.0.0-20270101153145-5ca2887f6a59/go.mod h1:ufkrroiSoPD7UU4tqy6s7rZpGcQDKM0WwFAUS5XyGwA=
 github.com/klauspost/compress v1.20.4 h1:dD0v/bvxtjCBqQu6sx1TNWkalEY5lNTIe+HY9w8TeNI=
 github.com/klauspost/compress v1.20.4/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/klauspost/cpuid/v2 v2.0.1/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=
