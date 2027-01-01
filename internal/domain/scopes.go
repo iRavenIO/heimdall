@@ -25,6 +25,7 @@ var keyScopes = func() map[string][]string {
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
 		"heimdall.groups.write", KeyNameScope, actForUser, "vor.content.read", "vor.export",
+		"vor.identity.read", "vor.holds.write", "vor.reviews.write",
 		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope,
 		"dagr.schedule.read", "dagr.schedule.run", "sleipnir.run", "huginn.ceiling.run"} {
 		m[s] = top
@@ -33,7 +34,7 @@ var keyScopes = func() map[string][]string {
 		"huginn.call", "huginn.route.override", "huginn.route.any_model", "huginn.usage.read", "huginn.jobs.read", "huginn.jobs.write",
 		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
 		"muninn.user", "muninn.shared.read", "muninn.shared.write",
-		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send",
+		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.evidence.read", "vor.send",
 		"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read",
 		"bifrost.call", "bifrost.catalogue.read"} {
 		m[s] = all

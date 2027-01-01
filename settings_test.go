@@ -35,7 +35,7 @@ func TestSettings_MatchSpec(t *testing.T) {
 	// Whoever writes these two says what other people may do.
 	want["heimdall.manager.rights"] = settings.Def{Name: "heimdall.manager.rights", Type: "list", Default: []string{},
 		Format: "manager_right", MaxItems: 20, WriteRole: "owner"}
-	four := []string{"admin", "developer", "reader", "manager"}
+	four := []string{"admin", "developer", "reader", "manager", "auditor"}
 	want["heimdall.members.roles"] = settings.Def{Name: "heimdall.members.roles", Type: "list", Default: four, Allowed: four,
 		WriteRole: "owner"}
 
