@@ -16,6 +16,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/members"
 	"github.com/iRavenIO/heimdall/internal/memstore"
 	"github.com/iRavenIO/heimdall/internal/sess"
+	"github.com/iRavenIO/heimdall/internal/signers"
 	"github.com/iRavenIO/odin/pkg/authz"
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
@@ -63,6 +64,8 @@ var proofs = map[string]string{
 	"POST /heimdall/v1/keys":                    proof,
 	"DELETE /heimdall/v1/keys/{id}":             takes,
 	"DELETE /heimdall/v1/key-clients/{id}":      takes,
+	"POST /heimdall/v1/signing-keys":            proof,
+	"DELETE /heimdall/v1/signing-keys/{id}":     takes,
 	"PATCH /heimdall/v1/me":                     takes, // name, language
 	"DELETE /heimdall/v1/me":                    ownWay,
 	"POST /heimdall/v1/me/password":             ownWay,
@@ -113,6 +116,7 @@ func proofWorld(t *testing.T) routes {
 		InstallState: func(context.Context) (string, error) { return "installed", nil }, Verifier: iss.Verifier()})
 	(&members.Handlers{Sessions: sessions, Clock: clk, Settings: noSettings{}}).Register(rt)
 	(&keys.Handlers{Sessions: sessions, Clock: clk, Settings: noSettings{}}).Register(rt)
+	(&signers.Handlers{Sessions: sessions, Clock: clk, Settings: noSettings{}}).Register(rt)
 	(&auth.Handlers{Sessions: sessions, Clock: clk}).Register(rt)
 	return routes{user: user, now: clk.Now(), paths: rt.Routes(),
 		open: func(in sess.New) string {

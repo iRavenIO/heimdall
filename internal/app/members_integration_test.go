@@ -31,6 +31,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/memstore"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
+	"github.com/iRavenIO/heimdall/internal/signers"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/throttle"
@@ -56,7 +57,7 @@ const (
 	ownerChanged = "odin.heimdall.owner.changed"
 )
 
-type values struct{ mail, names, rights, given atomic.Value }
+type values struct{ mail, names, rights, given, uses atomic.Value }
 
 func (v *values) Int(name string) int64 {
 	return map[string]int64{"heimdall.token.access_minutes": 60, "heimdall.session.max_days": 30,
@@ -78,6 +79,12 @@ func (v *values) List(name string) []string {
 	if name == domain.ManagerRights {
 		s, _ := v.rights.Load().([]string)
 		return s
+	}
+	if name == domain.SigningUses {
+		if s, ok := v.uses.Load().([]string); ok {
+			return s
+		}
+		return domain.DefaultSigningUses()
 	}
 	if name == domain.GivenRoles {
 		if s, ok := v.given.Load().([]string); ok {
@@ -116,6 +123,7 @@ type world struct {
 	set      *values
 	auth     *auth.Handlers
 	keys     *keys.Handlers
+	signers  *signers.Handlers
 	verifier *credential.Verifier
 	routes   []authz.Route
 	// every is the routes of all three services.
@@ -174,6 +182,9 @@ func newWorld(t *testing.T) *world {
 	a, m, k := router(), router(), router()
 	w.keys = &keys.Handlers{Store: w.store, Records: publish.Key{Cache: w.cache}, Cache: w.cache, Queue: w.queue, Settings: w.set, Clock: clk, Sessions: w.sessions}
 	w.keys.Register(k)
+	w.signers = &signers.Handlers{Store: w.store, Records: publish.Signing{Cache: w.cache}, Cache: w.cache, Queue: w.queue,
+		Settings: w.set, Sealer: memstore.Sealer{}, Clock: clk, Sessions: w.sessions}
+	w.signers.Register(k)
 	w.auth.Register(a)
 	(&members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
@@ -189,7 +200,7 @@ func newWorld(t *testing.T) *world {
 			m.Public().ServeHTTP(rw, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/key") {
+		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/key") || strings.HasPrefix(r.URL.Path, "/heimdall/v1/signing-") {
 			k.Public().ServeHTTP(rw, r)
 			return
 		}
