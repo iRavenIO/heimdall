@@ -268,6 +268,61 @@ func TestKey_ScopesOfVor(t *testing.T) {
 	require.Equal(t, made, w.keyRows())
 }
 
+// A key reads the schedules of Dagr and starts one that names it. An owner or an admin gives that; no key is made with a
+// permission of Dagr that writes.
+func TestKey_ScopesOfDagr(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	for _, scope := range []string{"dagr.schedule.read", "dagr.schedule.run"} {
+		body := `{"name":"n","scopes":["huginn.call","` + scope + `"]}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		w.makeKey(owner, body)
+		_, secret := w.makeKey(admin, body)
+		_, who := w.asKey(secret)
+		require.ElementsMatch(t, []string{"huginn.call", scope}, who.Scopes)
+		require.Empty(t, who.User)
+	}
+	for _, permission := range []string{"dagr.schedule.write", "dagr.schedule.manage", "dagr.schedule.read_all", "dagr.state.read",
+		"dagr.stop", "dagr.setup", "dagr.watch.write"} {
+		made := w.keyRows()
+		for _, token := range []string{owner, admin, developer} {
+			w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["`+permission+`"]}`), 400, "invalid_request")
+		}
+		require.Equal(t, made, w.keyRows(), permission)
+	}
+}
+
+// A program starts runs that belong to no person with a key of its own client. An owner or an admin gives the two
+// scopes, and the published record names them and the client.
+func TestKey_ScopesOfRunsOfAKey(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	for _, scope := range []string{"sleipnir.run", "huginn.ceiling.run"} {
+		body := `{"name":"n","scopes":["` + scope + `"],"client":{"name":"build ` + scope + `"}}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		w.makeKey(owner, `{"name":"n","scopes":["`+scope+`"]}`)
+		got := w.call("POST", "/heimdall/v1/keys", admin, body)
+		require.Equal(t, 201, got.status, got.raw)
+		client, _ := got.body["client"].(string)
+		secret, _ := got.body["secret"].(string)
+		require.True(t, ids.Valid(client, "kcl"), client)
+		status, who := w.asKey(secret)
+		require.Equal(t, 200, status)
+		require.Equal(t, []string{scope}, who.Scopes)
+		require.Equal(t, client, who.Client, "the record names the key's client")
+		require.Empty(t, who.User, "the key acts for no person")
+	}
+	made := w.keyRows()
+	for _, token := range []string{owner, admin, developer} {
+		w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["sleipnir.run.read_all"]}`), 400, "invalid_request")
+	}
+	require.Equal(t, made, w.keyRows())
+}
+
 func TestKey_ScopesOfGleipnir(t *testing.T) {
 	w, _, developer := newKeys(t)
 	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))

@@ -14,13 +14,19 @@ import (
 //
 // act_for_user is no permission of a role. A key that holds it acts as any user, so only an owner or an admin
 // gives it.
+//
+// Of Dagr a key reads schedules (dagr.schedule.read) and starts one that names it (dagr.schedule.run). Making,
+// changing and confirming a schedule are a person's own acts: no key and no application holds a permission of Dagr
+// that writes. sleipnir.run and huginn.ceiling.run are for a program that starts runs which belong to no person: the
+// key acts for nobody, and reads no content of a run.
 var keyScopes = func() map[string][]string {
 	all := []string{RoleOwner, RoleAdmin, "developer"}
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
 		"heimdall.groups.write", actForUser, "vor.content.read", "vor.export",
-		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope} {
+		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope,
+		"dagr.schedule.read", "dagr.schedule.run", "sleipnir.run", "huginn.ceiling.run"} {
 		m[s] = top
 	}
 	for _, s := range []string{"heimdall.users.read", "odin.events.read",
