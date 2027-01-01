@@ -20,6 +20,7 @@ type Users struct {
 	Keys    map[string]domain.Passkey
 	Seals   map[string]string // the sealed time-based code of a user
 	Owned   map[string][]domain.UserKey
+	Signing map[string][]store.Signer        // the signing keys of an owner
 	Outside map[string]domain.ProviderRecord // providers
 	// Identities names the user of a provider and subject.
 	Identities map[string]string

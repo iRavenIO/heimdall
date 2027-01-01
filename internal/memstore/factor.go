@@ -161,6 +161,13 @@ func (u *Users) UserKeys(_ context.Context, user string) ([]domain.UserKey, erro
 	return slices.Clone(u.Owned[user]), nil
 }
 
+// SignersOf is as store.Store has it, of the signing keys a test puts in Signing.
+func (u *Users) SignersOf(_ context.Context, owner string) ([]store.Signer, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.Signing[owner]), nil
+}
+
 func (u *Users) clear(user, name string) {
 	v, ok := u.Facts.Users[user]
 	if !ok || v.Verified {
