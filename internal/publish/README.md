@@ -6,6 +6,7 @@ Writes what other products read of Heimdall from the cache: a user's sealed mail
 |---|---|
 | `mail.go` | records `heimdall:mail:<user id>`: `Put`, `Remove`, `Heal` |
 | `key.go` | records `heimdall:key:<hash>` and the set of hashes: `Put`, `Remove`, `Hashes` |
+| `run.go` | entries `heimdall:run:<service>:<run>`, the id of the grant of a run: `Put`, `Has`, `Remove` |
 | `groups.go` | record `heimdall:groups`: `Refresh` |
 | `names.go` | record `heimdall:names`, the names of groups and keys by id: `Refresh` |
 | `user.go` | records `heimdall:user:<id>` and the split set of their ids: `Publish`, `Refresh`, `Remove`, `Pass` |
@@ -23,7 +24,7 @@ Writes what other products read of Heimdall from the cache: a user's sealed mail
 - These records are read by other products. A change of their form is a change for them.
 - The list of groups is read at strong consistency, written, and read again, until what was read is what was written.
 - A mail address is stored only sealed, bound to its user by `AAD`.
-- The records have no expiry. Whoever takes a user or key away removes the record.
+- The records have no expiry, except the entry of a run, which ends with its last token. Whoever takes a user or key away removes the record.
 - A key's hash goes into the set before its record is written, so that no record is outside the set.
 - `Heal` writes only records that are missing.
 - A user's record holds role, groups and the attributes a token carries: no name, no address.

@@ -107,7 +107,7 @@ func TestDeclaredScopes(t *testing.T) {
 		}
 	}
 	require.Equal(t, before, code)
-	require.Equal(t, `[{example.app [owner] false file} {example.own [owner admin developer] false file} {example.strict [owner admin] true file}]`, fmt.Sprint(file))
+	require.Equal(t, `[{example.app [owner] false file} {example.own [owner admin developer] false file} {example.strict [owner admin] true file} {run:example.own [owner admin] false file}]`, fmt.Sprint(file))
 	require.Equal(t, map[string]string{"example.app": "Read your items"}, ScopeTexts([]string{"openid", "example.app", "example.own"}))
 
 	DeclareScopes(nil)

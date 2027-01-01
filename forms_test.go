@@ -12,5 +12,6 @@ func TestFormsFile_MatchesCode(t *testing.T) {
 		"cache.heimdall.user":   {Number: publish.UserForm},
 		"cache.heimdall.groups": {Number: publish.GroupsForm},
 		"cache.heimdall.key":    {Number: publish.KeyForm},
+		"cache.heimdall.run":    {Number: publish.RunForm},
 	})
 }

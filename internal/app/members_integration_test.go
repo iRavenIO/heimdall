@@ -30,6 +30,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/members"
 	"github.com/iRavenIO/heimdall/internal/memstore"
 	"github.com/iRavenIO/heimdall/internal/publish"
+	"github.com/iRavenIO/heimdall/internal/runs"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/store"
@@ -60,7 +61,7 @@ type values struct{ mail, names, rights, given atomic.Value }
 
 func (v *values) Int(name string) int64 {
 	return map[string]int64{"heimdall.token.access_minutes": 60, "heimdall.session.max_days": 30,
-		"heimdall.session.idle_days": 14, "heimdall.invite.days": 7}[name]
+		"heimdall.session.idle_days": 14, "heimdall.invite.days": 7, "heimdall.run.max_children": 100}[name]
 }
 func (v *values) Text(name string) string {
 	if name == "odin.resource.mail.host" {
@@ -116,6 +117,7 @@ type world struct {
 	set      *values
 	auth     *auth.Handlers
 	keys     *keys.Handlers
+	runs     *runs.Handlers
 	verifier *credential.Verifier
 	routes   []authz.Route
 	// every is the routes of all three services.
@@ -175,6 +177,9 @@ func newWorld(t *testing.T) *world {
 	w.keys = &keys.Handlers{Store: w.store, Records: publish.Key{Cache: w.cache}, Cache: w.cache, Queue: w.queue, Settings: w.set, Clock: clk, Sessions: w.sessions}
 	w.keys.Register(k)
 	w.auth.Register(a)
+	w.runs = &runs.Handlers{Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
+		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
+	w.runs.Register(a)
 	(&members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,
