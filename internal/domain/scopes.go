@@ -24,7 +24,7 @@ var keyScopes = func() map[string][]string {
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
-		"heimdall.groups.write", actForUser, "vor.content.read", "vor.export",
+		"heimdall.groups.write", KeyNameScope, actForUser, "vor.content.read", "vor.export",
 		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope,
 		"dagr.schedule.read", "dagr.schedule.run", "sleipnir.run", "huginn.ceiling.run"} {
 		m[s] = top
@@ -39,6 +39,10 @@ var keyScopes = func() map[string][]string {
 	}
 	return m
 }()
+
+// KeyNameScope lets a key of a service read the name of a key, and nothing else of it: a record of who did something
+// then shows more than an id. It is no permission of a role: a person reads a key with heimdall.keys.read.
+const KeyNameScope = "heimdall.keys.name.read"
 
 // offerScope lets a key offer a version at Brokkr for a user. A second person checks each offer, and that may be neither the
 // user nor who made the key. So a key without a user cannot hold it, and a user's own key only where the user may publish.

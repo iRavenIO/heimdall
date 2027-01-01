@@ -323,6 +323,60 @@ func TestKey_ScopesOfRunsOfAKey(t *testing.T) {
 	require.Equal(t, made, w.keyRows())
 }
 
+// A service that keeps a record of who did something reads the name of a key with a key of its own, and nothing else of
+// it.
+func TestKeyName_AServiceReadsTheNameAndNothingElse(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	const name = "the nightly build of the shop"
+	target, _ := w.makeKey(developer, `{"name":"`+name+`","scopes":["huginn.call"]}`)
+	path := "/heimdall/v1/keys/" + target + "/name"
+
+	// Only an owner or an administrator gives the scope, and a user's own key cannot hold it.
+	body := `{"name":"reader of names","scopes":["heimdall.keys.name.read"]}`
+	made := w.keyRows()
+	w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+	w.refused(w.post(me+"/keys", developer, `{"name":"k","scopes":["heimdall.keys.name.read"]}`), 400, "invalid_request")
+	require.Equal(t, made, w.keyRows())
+	w.makeKey(owner, body)
+	_, reader := w.makeKey(admin, body)
+
+	got := w.call("GET", path, reader, "")
+	require.Equal(t, 200, got.status, got.raw)
+	require.Equal(t, map[string]any{"id": target, "name": name}, got.body, "exactly the two members")
+
+	// Without the scope, and for a person, whatever the role.
+	_, other := w.makeKey(developer, `{"name":"another","scopes":["huginn.call","heimdall.users.read"]}`)
+	for _, credentials := range []string{other, developer, admin, owner} {
+		w.refused(w.call("GET", path, credentials, ""), 403, "forbidden")
+	}
+	w.refused(w.call("GET", path, "", ""), 401, "missing_credentials")
+
+	// The scope opens nothing else of the keys.
+	for _, closed := range []string{"/heimdall/v1/keys", "/heimdall/v1/keys/" + target, "/heimdall/v1/key-scopes", keyClients} {
+		w.refused(w.call("GET", closed, reader, ""), 403, "forbidden")
+	}
+	w.refused(w.call("DELETE", "/heimdall/v1/keys/"+target, reader, ""), 403, "forbidden")
+
+	// A key that is not there, and a word that is no id of a key.
+	for _, id := range []string{ids.New("key"), "nothing", ids.New("kcl")} {
+		w.refused(w.call("GET", "/heimdall/v1/keys/"+id+"/name", reader, ""), 404, "not_found")
+	}
+
+	// Heimdall keeps the row of a revoked key, so its name is still read.
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+target, admin, "").status)
+	got = w.call("GET", path, reader, "")
+	require.Equal(t, 200, got.status, got.raw)
+	require.Equal(t, map[string]any{"id": target, "name": name}, got.body)
+
+	require.NotContains(t, w.logs.String(), name)
+	for _, subject := range []string{"odin.heimdall.key.created", "odin.heimdall.key.revoked"} {
+		for _, sent := range w.queue.Sent(subject) {
+			require.NotContains(t, string(sent.Data), name, subject)
+		}
+	}
+}
+
 func TestKey_ScopesOfGleipnir(t *testing.T) {
 	w, _, developer := newKeys(t)
 	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
