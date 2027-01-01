@@ -12,6 +12,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0006_key_clients.sql` | the clients of keys, and the client of a key |
 | `0007_signin_changed.sql` | when an identity was last taken from a user, the password reset or the account claimed |
 | `0008_given_password.sql` | the mark of a password that somebody else set |
+| `0009_signers.sql` | signing keys: a secret sealed for the one service that may read it |
 
 ## Use
 
