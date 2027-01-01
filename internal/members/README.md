@@ -7,6 +7,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 | `routes.go` | `Handlers` and the routes under `/heimdall/v1/members` and `/heimdall/v1/invites` |
 | `members.go` | list, set and remove a role, transfer the owner, the card of a member |
 | `invites.go` | list, make and delete invitations |
+| `auditor.go` | the grants to one auditor, and `EndRoles`, which takes ended roles away |
 | `users.go`, `groups.go` | users, their sessions and keys, groups, the keys a member made |
 | `clients.go` | clients: their addresses, origins and secrets |
 | `providers.go` | list, add, change, test and delete outside providers |
@@ -40,6 +41,13 @@ The service `members`: the roles of the panel's members, the transfer of the own
 - A provider or a client that the deployment names is made once. After that it belongs to the console. One that is deleted there comes back while the file names it.
 - A first-party or tool client is never changed. A client's secret is answered once. A disabled or deleted client loses its sessions, consents and origins.
 - A key may invite without a role. A role needs a person who holds `heimdall.members.write`.
+
+## An auditor
+
+- The role `auditor` has an end (`expires_at`), and no other role has one. `store` reads a role only while it holds, so nothing here waits for `EndRoles`: the pass tidies the rows and tells the others.
+- Only the owner gives a grant, only to an auditor, only from `domain.AuditorGrants`, and never past the end of the role. Giving one asks for a recent proof.
+- An earlier end, of the role or of a grant, and a grant taken back end the sessions of the auditor before the write.
+- The upkeep of the service `keys` calls `EndRoles` every minute.
 
 ## Test
 

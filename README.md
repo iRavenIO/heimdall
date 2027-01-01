@@ -54,6 +54,15 @@ The `Dockerfile` makes the container for amd64 and arm64; its first lines show t
 
 The first owner is asked for nothing: that password is their own.
 
+## An auditor
+
+An auditor is somebody from outside who reads for a time. `PUT /heimdall/v1/members/{id}` with the role `auditor` needs `expires_at`, at most 366 days ahead. From that moment on the role gives nothing: the token names a role only while it holds and never outlives it, and the row goes within a minute.
+
+- The role opens no route of Heimdall. What an auditor reads is each product's to say: a product registers the permissions of the role `auditor` with `authz.RegisterRole`.
+- The owner may let one auditor hold `vor.content.read` or `vor.identity.read` beside the role, each until an end of its own: `PUT` and `DELETE /heimdall/v1/members/{id}/grants/{permission}`. The token names such a grant in `rights`, and a product that registered it with `authz.RegisterGrant` lets that one auditor in. A grant never outlives the role.
+- A grant or a role that is taken back, or whose end is moved earlier, ends the sessions of the auditor.
+- An auditor makes no key of the installation, and an invitation cannot carry the role.
+
 ## Strong keys
 
 Products decide by group and by attribute who may do what. A key with `heimdall.users.write` changes the groups and attributes of people, and one with `heimdall.groups.write` makes and removes groups. **So a key with one of these scopes decides over access by group and attribute in every product, and is as strong as an administrator there.** This is meant so.
@@ -77,7 +86,8 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.user.not_proven` | an act is allowed although the person could not prove who they are | `user`, `session`, `act` |
 | `odin.heimdall.user.password_link` | whoever runs the installation makes a link that sets a password | `user` |
 | `odin.heimdall.session.revoked` | sessions of a user end | `user`, `sessions` |
-| `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by` |
+| `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by`; `by` is empty when the role of an auditor ended by itself |
+| `odin.heimdall.member.grant_changed` | the owner gave one auditor a permission, or took it back | `user`, `permission`, `change` (`given` or `taken`), `by` |
 | `odin.heimdall.member.role_changed` | the same, and a role that goes with a deleted account | `user`, `before`, `after`; the empty text is no role |
 | `odin.heimdall.owner.changed` | the owner gives the installation to another, once for each transfer. Not for the first owner | `before`, `after`: the users |
 | `odin.heimdall.identity.joined` | the first sign-in with a provider joins an account that was there, by its verified address | `user`, `provider`, and `role`, empty for one who is no member |
