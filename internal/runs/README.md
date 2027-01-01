@@ -1,0 +1,23 @@
+# internal/runs
+
+Makes and ends the credentials of runs: short tokens with which one run of an agent or a program acts for one user. It belongs to the service `auth`, which has the signing keys.
+
+| File | What it does |
+|---|---|
+| `runs.go` | `Handlers`, the routes under `/heimdall/v1/run-credentials`, and `Upkeep` |
+
+## Use
+
+`app` builds `Handlers` and calls `Register` in the service `auth`. The upkeep of the service `keys` calls `Upkeep` every minute. `TestRun_ACredentialForOneRun` shows a credential that is made and then accepted.
+
+## Depends on
+
+`store`, `publish`, `domain`, `sess` (for `Finish`), `odin/pkg/credential`, which checks the token. `app` imports it.
+
+## Rules
+
+- A grant is a row of `heimdall_run_grant`. A token names its row, and is good while the cache entry of the run names the same row. So the end of a run ends all its tokens, and a run that begins again takes none of the older ones.
+- `POST` has no `httpx.Idempotent`: it would keep the token in the cache. A repeat finds the row that is there.
+- The row is written first, then the entry, and then the row is read again. If the run was ended meanwhile, the entry is taken back.
+- The limits of a run that was started by a run are part of the statement that writes its row, so many calls at once cannot pass them.
+- The user is read from the database at every token, not from the cache.

@@ -1140,6 +1140,78 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/run-credentials:
+    post:
+      operationId: createRunCredential
+      summary: >-
+        Make a token with which one run of an agent or a program acts for one user. Called by a service with an installation key that
+        belongs to a key client and holds heimdall.run.issue, or by a run whose credential holds heimdall.run.issue, for a run that it
+        starts. A repeat makes another token for the same run, never a second run.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [run, scopes, minutes]
+              properties:
+                run: { type: string, description: "The id of the run at the service." }
+                scopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: >-
+                    A scope may name one thing, as `<scope>:<id>`. A service gets those that its key may pass on (the key holds them as
+                    `run:<scope>`) and that the token of the user covers; the others are left out. A run gets all that it asks for, or is refused.
+                  items: { type: string }
+                minutes: { type: integer, minimum: 1, maximum: 60 }
+                subject_token:
+                  type: string
+                  description: >-
+                    From a service: the access token of the user, or the credential of the same run to renew it. A run is renewed by itself
+                    for 24 hours after a token of the user was last shown. A run that starts a run sends none.
+                name: { type: string, description: "What the run executes. Heimdall passes it on and does not read it." }
+                digest: { type: string, description: "The digest of what the run executes, as sha256:<64 hex digits>." }
+      responses:
+        "201":
+          description: The token. It is in no other answer.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [token, run, scopes, expires_in], properties: { token: { type: string }, run: { type: string }, scopes: { type: array, items: { type: string } }, expires_in: { type: integer, description: "in seconds" } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/run-credentials/{run}:
+    delete:
+      operationId: endRun
+      summary: End every token of a run and of the runs that it started, within 5 seconds. Safe to repeat. A service ends its own runs, and a run those that it started; for any other run nothing happens.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: run, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: The run has no token that is good.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/signin/email-code/send:
     post:
       operationId: sendEmailCode
