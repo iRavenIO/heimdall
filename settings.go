@@ -40,8 +40,8 @@ func Settings() *settings.Set {
 		flag("heimdall.keys.user_keys", true),
 		{Name: "heimdall.apps.apple", Type: "list", Default: []string{}, MaxItems: 10, WriteRole: "owner"},
 		{Name: domain.ManagerRights, Type: "list", Default: []string{}, Format: "manager_right", MaxItems: 20, WriteRole: "owner"},
-		{Name: domain.GivenRoles, Type: "list", Default: []string{"admin", "developer", "reader", "manager"},
-			Allowed: []string{"admin", "developer", "reader", "manager"}, WriteRole: "owner"},
+		{Name: domain.GivenRoles, Type: "list", Default: []string{"admin", "developer", "reader", "manager", "auditor"},
+			Allowed: []string{"admin", "developer", "reader", "manager", "auditor"}, WriteRole: "owner"},
 		// Who may read the secret of a signing key is the owner's decision. Heimdall reads each entry itself and leaves out
 		// one that is wrong (domain.ParseSigningUses).
 		{Name: domain.SigningUses, Type: "list", Default: domain.DefaultSigningUses(), MaxItems: domain.MostSigningUses, WriteRole: "owner"},

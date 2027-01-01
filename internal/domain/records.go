@@ -11,8 +11,12 @@ type SigningKey struct {
 
 // Account is what a session needs to know of a user.
 type Account struct {
-	Status     string
-	Role       string   // empty for a user who is no member
+	Status string
+	Role   string // empty for a user who is no member
+	// RoleEnds is when the role ends, in milliseconds. 0 is never. Grants are what this one member holds beside the role.
+	// Held says what both give at a moment.
+	RoleEnds   int64
+	Grants     []Grant
 	Groups     []string // ids
 	Attributes string   // a JSON object
 	// IdentitiesChanged is since when somebody else may be able to sign in: an identity of a provider was added or removed, the
