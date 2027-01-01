@@ -437,3 +437,16 @@ func (h *Handlers) removeTOTP(w http.ResponseWriter, r *http.Request) error {
 	}
 	return httpx.NoContent(w)
 }
+
+// keepTOTP is DELETE /heimdall/v1/me/totp/removal: the person stops what somebody else asked for, and keeps their
+// time-based code. Safe to repeat.
+func (h *Handlers) keepTOTP(w http.ResponseWriter, r *http.Request) error {
+	m, err := h.signedIn(r)
+	if err != nil {
+		return err
+	}
+	if err := h.stopTOTPOff(r.Context(), m.user.ID, "person"); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}

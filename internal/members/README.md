@@ -8,6 +8,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 | `members.go` | list, set and remove a role, transfer the owner, the card of a member |
 | `invites.go` | list, make and delete invitations |
 | `auditor.go` | the grants to one auditor, and `EndRoles`, which takes ended roles away |
+| `totpoff.go` | a lost time-based code: ask, stop, `TakeTOTPOff` after the waiting time, `TakeTOTPOffNow` for the command |
 | `users.go`, `groups.go` | users, their sessions and keys, groups, the keys a member made |
 | `clients.go` | clients: their addresses, origins and secrets |
 | `providers.go` | list, add, change, test and delete outside providers |
@@ -41,6 +42,14 @@ The service `members`: the roles of the panel's members, the transfer of the own
 - A provider or a client that the deployment names is made once. After that it belongs to the console. One that is deleted there comes back while the file names it.
 - A first-party or tool client is never changed. A client's secret is answered once. A disabled or deleted client loses its sessions, consents and origins.
 - A key may invite without a role. A role needs a person who holds `heimdall.members.write`.
+
+## A lost time-based code
+
+- Only a signed-in owner or administrator asks or stops, never for themselves; `store` refuses the owner's account. A key never does.
+- Asking goes through `Giving`: it needs a recent proof. Stopping needs none.
+- Nothing is taken off before `account.TOTPOffWait` (24 hours) is over. The time lives in the database, so a restart loses nothing.
+- Taking it off ends the sessions before the write, raises the time of a changed sign-in, and tells the person by mail.
+- The upkeep calls `TakeTOTPOff` every minute. What was stopped meanwhile stays.
 
 ## An auditor
 

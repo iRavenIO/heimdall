@@ -11,6 +11,7 @@ Every rqlite statement of Heimdall.
 | `member.go` | members, the owner, invitations, the end of an auditor's role and the grants to one auditor |
 | `key.go` | installation keys |
 | `keyclient.go` | the key clients, which keys belong to |
+| `totpoff.go` | a time-based code that waits to be taken off (`off_at`, `off_by` in `heimdall_totp`) |
 | `signer.go` | signing keys (table `heimdall_signer`): the sealed secret, the owner, the end |
 | `records.go` | what is published of the active users |
 | `consent.go` | what a user allowed an application |

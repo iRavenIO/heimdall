@@ -123,8 +123,10 @@ type Profile struct {
 	Role, Attributes string
 	// RoleEnds is when the role ends, and zero when it has no end. Grants are the permissions this one member holds
 	// beside the role at this moment.
-	RoleEnds             time.Time
-	Grants               []string
+	RoleEnds time.Time
+	Grants   []string
+	// TOTPOff is when the time-based code is taken off because somebody else asked for it, and zero when nobody did.
+	TOTPOff              time.Time
 	Groups               []Group
 	CreatedAt            int64 // milliseconds
 	HasPassword, HasTOTP bool

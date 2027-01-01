@@ -384,6 +384,9 @@ func (p *program) upkeep(ctx context.Context, id string) {
 		if err := members.EndRoles(ctx, members.Clock.Now()); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "roles.not_ended", logx.ErrorKind("store"))
 		}
+		if err := members.TakeTOTPOff(ctx, members.Clock.Now()); err != nil && ctx.Err() == nil {
+			logx.Event(ctx, "totp.not_taken_off", logx.ErrorKind("store"))
+		}
 		if err := hourly(); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "keys.not_swept", logx.ErrorKind("store"))
 		}

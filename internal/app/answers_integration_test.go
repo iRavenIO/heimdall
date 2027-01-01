@@ -39,7 +39,8 @@ func TestOpenAPI_AnswersAreAsDescribed(t *testing.T) {
 	a := w.account()
 	w.linked(a.id, w.outsideProvider("Outside"))
 	one := check("GET", api+"users/"+a.id, "users/{id}", "", 200)
-	require.Equal(t, map[string]any{"password": true, "password_given": false, "passkeys": 0.0, "providers": []any{"Outside"}, "totp": false}, one.body["sign_in"])
+	require.Equal(t, map[string]any{"password": true, "password_given": false, "passkeys": 0.0, "providers": []any{"Outside"}, "totp": false,
+		"totp_off_at": nil}, one.body["sign_in"])
 	for _, secret := range []string{"argon2", "idn_", "sealed-provider-secret"} {
 		require.NotContains(t, one.raw, secret)
 	}

@@ -132,6 +132,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	rt.Handle("POST /heimdall/v1/me/totp", h.newTOTP, own)
 	rt.Handle("POST /heimdall/v1/me/totp/confirm", h.confirmTOTP, own)
 	rt.Handle("DELETE /heimdall/v1/me/totp", h.removeTOTP, own)
+	rt.Handle("DELETE /heimdall/v1/me/totp/removal", h.keepTOTP, own)
 	// Open during installation: it is how the installation gets its first owner.
 	rt.Handle("POST /heimdall/v1/install/first-owner", h.firstOwner, open,
 		append(signin, httpx.Rate("first_owner", 120), httpx.Idempotent())...)

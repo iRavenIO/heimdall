@@ -419,6 +419,8 @@ type SignInWays struct {
 	Passkeys      int64    `json:"passkeys"`
 	Providers     []string `json:"providers"`
 	TOTP          bool     `json:"totp"`
+	// TOTPOffAt is when the time-based code is taken off, because somebody asked for it. Null when nobody did.
+	TOTPOffAt *string `json:"totp_off_at"`
 }
 
 // SignInWays reads them. A link to a provider that was removed is no way to sign in and is left out.
@@ -427,15 +429,20 @@ func (s Store) SignInWays(ctx context.Context, user string) (SignInWays, error) 
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
 		SQL: `SELECT EXISTS (SELECT 1 FROM heimdall_password WHERE user_id = ?), ` + isGiven + `,
 				(SELECT COUNT(*) FROM heimdall_passkey WHERE user_id = ?),
-				EXISTS (SELECT 1 FROM heimdall_totp WHERE user_id = ? AND confirmed_at IS NOT NULL)`,
-		Args: []any{user, user, user, user},
+				EXISTS (SELECT 1 FROM heimdall_totp WHERE user_id = ? AND confirmed_at IS NOT NULL),
+				COALESCE((SELECT off_at FROM heimdall_totp WHERE user_id = ? AND confirmed_at IS NOT NULL), 0)`,
+		Args: []any{user, user, user, user, user},
 	})
 	if err != nil || !rows.Next() {
 		return out, err
 	}
-	var password, given, totp int64
-	if err := rows.Scan(&password, &given, &out.Passkeys, &totp); err != nil {
+	var password, given, totp, off int64
+	if err := rows.Scan(&password, &given, &out.Passkeys, &totp, &off); err != nil {
 		return out, err
+	}
+	if off != 0 {
+		at := time.UnixMilli(off).UTC().Format("2006-01-02T15:04:05.000Z")
+		out.TOTPOffAt = &at
 	}
 	out.Password, out.PasswordGiven, out.TOTP = password != 0, given != 0, totp != 0
 	linked, err := s.Identities(ctx, user)

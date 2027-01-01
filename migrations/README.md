@@ -14,6 +14,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0008_given_password.sql` | the mark of a password that somebody else set |
 | `0009_signers.sql` | signing keys: a secret sealed for the one service that may read it |
 | `0010_auditor.sql` | the role auditor, which has an end, and what the owner gives to one auditor beside it |
+| `0011_totp_off.sql` | a time-based code that waits to be taken off: when it goes, and who asked |
 
 ## Use
 

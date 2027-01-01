@@ -57,6 +57,8 @@ func (h *Handlers) userRoutes(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/users/{id}/sessions", h.userSessions, read)
 	rt.Handle("DELETE /heimdall/v1/users/{id}/sessions", h.endUserSessions, write)
 	rt.Handle("GET /heimdall/v1/users/{id}/keys", h.userKeys, read)
+	rt.Handle("POST /heimdall/v1/users/{id}/totp/removal", h.Sessions.Giving(h.askTOTPOff), write)
+	rt.Handle("DELETE /heimdall/v1/users/{id}/totp/removal", h.stopTOTPOff, write)
 	rt.Handle("DELETE /heimdall/v1/users/{id}/keys/{key}", h.revokeUserKey, write)
 	rt.Handle("GET /heimdall/v1/user-attributes", h.described, read)
 	rt.Handle("GET /heimdall/v1/groups", h.listGroups, read)

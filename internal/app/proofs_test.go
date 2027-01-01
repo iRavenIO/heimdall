@@ -84,6 +84,9 @@ var proofs = map[string]string{
 	"POST /heimdall/v1/me/totp":                            ownWay,
 	"POST /heimdall/v1/me/totp/confirm":                    ownWay,
 	"DELETE /heimdall/v1/me/totp":                          ownWay,
+	"DELETE /heimdall/v1/me/totp/removal":                  takes, // it keeps a way to prove, and gives none
+	"POST /heimdall/v1/users/{id}/totp/removal":            proof, // it opens an account with one factor less
+	"DELETE /heimdall/v1/users/{id}/totp/removal":          takes,
 	"POST /heimdall/v1/me/proof":                           before,
 }
 

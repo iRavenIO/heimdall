@@ -1510,6 +1510,22 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/me/totp/removal:
+    delete:
+      operationId: keepTOTP
+      summary: The person stops what somebody else asked for, and keeps their time-based code. Safe to repeat.
+      security: [{ bearer: [] }]
+      responses:
+        "204":
+          description: Nothing waits.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/me/totp/confirm:
     post:
       operationId: confirmTOTP
@@ -1734,7 +1750,7 @@ paths:
           description: The account.
           content:
             application/json:
-              schema: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, role: { type: string }, rights: { type: array, description: "What a manager may do, and what the owner gave to this one auditor. Empty for every other role.", items: { type: string } }, role_expires_at: { type: [string, "null"], description: "The end of an auditor's role." }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }, attributes: { type: object, additionalProperties: {} }, has_password: { type: boolean }, has_totp: { type: boolean }, created_at: { type: string } } }
+              schema: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, role: { type: string }, rights: { type: array, description: "What a manager may do, and what the owner gave to this one auditor. Empty for every other role.", items: { type: string } }, role_expires_at: { type: [string, "null"], description: "The end of an auditor's role." }, totp_off_at: { type: [string, "null"], description: "When the time-based code is taken off, because somebody else asked for it." }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }, attributes: { type: object, additionalProperties: {} }, has_password: { type: boolean }, has_totp: { type: boolean }, created_at: { type: string } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2183,6 +2199,53 @@ paths:
           description: Done.
         "400":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/users/{id}/totp/removal:
+    post:
+      operationId: askTOTPRemoval
+      summary: Ask that the time-based code of another person is taken off their account. It waits 24 hours. An owner or an administrator, after a sign-in less than 10 minutes old; never for themselves, never for the owner, and no key.
+      description: >-
+        For a person who lost the device of the code and its recovery codes. Until the time is over the person, the
+        owner and every administrator can stop it, and a sign-in with the code or a recovery code stops it by itself.
+        The person gets a mail where mail is set up. When it is done the sessions of the person end; the password and
+        the other ways to sign in stay. Asked a second time, it answers the time of the first.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: It waits. mail_sent is false where no mail is set up, and for a repeat.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [user, asked_by, due_at, mail_sent], properties: { user: { type: string }, asked_by: { type: string }, due_at: { type: string }, mail_sent: { type: boolean } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: stopTOTPRemoval
+      summary: Stop it. The code stays. An owner or an administrator. Safe to repeat.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Nothing waits.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2671,7 +2734,7 @@ components:
             redirect_host: { type: string, description: "Only for a client that is not first-party: the host of the return address, with a port that is not the scheme's own, or the scheme of an application's own address." }
         registration: { type: string, enum: [closed, invite, open] }
     UserListed: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }
-    User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
+    User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean }, totp_off_at: { type: [string, "null"] } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
     SigningUse: { type: object, additionalProperties: false, required: [service, use, max_days, text], properties: { service: { type: string, description: "The one service that can read the secrets of this use." }, use: { type: string }, max_days: { type: integer }, text: { type: string } } }

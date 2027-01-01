@@ -15,7 +15,7 @@ import (
 
 func main() {
 	var command string
-	if len(os.Args) == 2 || len(os.Args) == 3 && os.Args[1] == "password-link" {
+	if len(os.Args) == 2 || len(os.Args) == 3 && (os.Args[1] == "password-link" || os.Args[1] == "totp-off") {
 		command = os.Args[1]
 	}
 	run := func(ctx context.Context) error { return app.Run(ctx, command) }
@@ -29,6 +29,11 @@ func main() {
 			usage()
 		}
 		run = func(ctx context.Context) error { return app.PasswordLink(ctx, os.Args[2], os.Stdout) }
+	case "totp-off":
+		if len(os.Args) == 2 {
+			usage()
+		}
+		run = func(ctx context.Context) error { return app.TOTPOff(ctx, os.Args[2], os.Stdout) }
 	default:
 		usage()
 	}
@@ -46,6 +51,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: heimdall auth|members|keys|migrate|version\n       heimdall password-link <address>")
+	fmt.Fprintln(os.Stderr, "usage: heimdall auth|members|keys|migrate|version\n       heimdall password-link <address>\n       heimdall totp-off <address>")
 	os.Exit(2)
 }
