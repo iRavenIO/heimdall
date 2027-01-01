@@ -97,7 +97,7 @@ func (s Store) ListUsers(ctx context.Context, id string, f Filter, after After, 
 			ELSE CAST(json_extract(u.attributes, ?) AS TEXT) END) = ?`, path, path, value)
 	}
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
-		SQL: `SELECT u.id, COALESCE(m.role, ''), u.email, u.email_verified_at IS NOT NULL, u.display_name,
+		SQL: `SELECT u.id, COALESCE(m.role, ''), COALESCE(m.expires_at, 0), u.email, u.email_verified_at IS NOT NULL, u.display_name,
 			COALESCE(u.locale, ''), u.status, u.attributes, u.created_at, COALESCE(u.last_signin_at, 0), u.version,
 			(SELECT json_group_array(group_id) FROM heimdall_group_member g WHERE g.user_id = u.id)
 			FROM heimdall_user u LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE ` + strings.Join(where, " AND ") + `
@@ -110,18 +110,18 @@ func (s Store) ListUsers(ctx context.Context, id string, f Filter, after After, 
 	var out []Member
 	for rows.Next() {
 		var (
-			m                         Member
-			verified, created, signed int64
-			groups                    string
+			m                               Member
+			verified, created, signed, ends int64
+			groups                          string
 		)
-		if err := rows.Scan(&m.User.ID, &m.Role, &m.User.Email, &verified, &m.User.DisplayName, &m.User.Locale,
+		if err := rows.Scan(&m.User.ID, &m.Role, &ends, &m.User.Email, &verified, &m.User.DisplayName, &m.User.Locale,
 			&m.User.Status, &m.Attributes, &created, &signed, &m.Version, &groups); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(groups), &m.Groups); err != nil {
 			return nil, err
 		}
-		m.User.Verified = verified != 0
+		m.User.Verified, m.Role = verified != 0, s.held(m.Role, ends)
 		m.CreatedAt = time.UnixMilli(created).UTC()
 		if signed != 0 {
 			m.LastSignIn = time.UnixMilli(signed).UTC()

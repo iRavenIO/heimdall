@@ -16,6 +16,10 @@ const mayManage = `EXISTS (SELECT 1 FROM heimdall_member a JOIN heimdall_user au
 
 // isManager is true while the user of its argument is a manager. What a manager may do is in their token; the
 // statements add whom they may do it to.
+// isOwner is true while the user of its argument is the owner, and active.
+const isOwner = `EXISTS (SELECT 1 FROM heimdall_member a JOIN heimdall_user au ON au.id = a.user_id
+	WHERE a.user_id = ? AND a.role = 'owner' AND au.status = 'active')`
+
 const isManager = `EXISTS (SELECT 1 FROM heimdall_member a JOIN heimdall_user au ON au.id = a.user_id
 	WHERE a.user_id = ? AND a.role = 'manager' AND au.status = 'active')`
 
@@ -27,12 +31,16 @@ const stillHeld = `EXISTS (SELECT 1 FROM heimdall_member h WHERE h.user_id = ? A
 type Member struct {
 	Role, AddedBy string
 	AddedAt       time.Time
-	User          domain.User
-	Attributes    string
-	Groups        []string
-	CreatedAt     time.Time
-	LastSignIn    time.Time // zero when never
-	Version       int64
+	// ExpiresAt is the end of an auditor's role, and zero for every other role. Grants are what the owner gave to this
+	// one auditor beside the role.
+	ExpiresAt  time.Time
+	Grants     []domain.Grant
+	User       domain.User
+	Attributes string
+	Groups     []string
+	CreatedAt  time.Time
+	LastSignIn time.Time // zero when never
+	Version    int64
 }
 
 // Invitation is a row of heimdall_invite without its token's hash.
@@ -57,7 +65,10 @@ func (a After) bounds() (int64, string) {
 
 // RoleOf returns a user's role, empty for one who is no member.
 func (s Store) RoleOf(ctx context.Context, user string) (string, error) {
-	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{SQL: `SELECT role FROM heimdall_member WHERE user_id = ?`, Args: []any{user}})
+	// A role that has ended is no role, also before the upkeep takes the row away.
+	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
+		SQL:  `SELECT role FROM heimdall_member WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
+		Args: []any{user, s.now().UnixMilli()}})
 	if err != nil || !rows.Next() {
 		return "", err
 	}
@@ -137,16 +148,110 @@ func (s Store) SetRole(ctx context.Context, actor, user, old, role string, now t
 	}
 	if old != "" {
 		stmt = rq.Stmt{
-			SQL: `UPDATE heimdall_member SET role = ?, updated_at = ? WHERE user_id = ? AND role = ? AND role <> 'owner'
-				AND ? <> 'owner' AND ` + mayManage,
+			SQL: `UPDATE heimdall_member SET role = ?, expires_at = NULL, updated_at = ? WHERE user_id = ? AND role = ?
+				AND role <> 'owner' AND ? <> 'owner' AND ` + mayManage,
 			Args: []any{role, at, user, old, role, actor},
 		}
 	}
-	var stmts []rq.Stmt
+	// A role that has ended is no role: its row goes first, so that the new role finds none in its way.
+	stmts := []rq.Stmt{dropEnded(user, at)}
 	if old != "" {
 		stmts = revocations(user, revoke, at, stillHeld, user, old, actor)
 	}
-	_, err := s.DB.Exec(ctx, append(stmts, stmt)...)
+	_, err := s.DB.Exec(ctx, append(stmts, stmt, noGrantsLeft(user))...)
+	return err
+}
+
+// dropEnded takes away the row of a member whose role has ended.
+func dropEnded(user string, at int64) rq.Stmt {
+	return rq.Stmt{SQL: `DELETE FROM heimdall_member WHERE user_id = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
+		Args: []any{user, at}}
+}
+
+// noGrantsLeft takes away the grants of a user who is no auditor. It stands behind every change of a role.
+func noGrantsLeft(user string) rq.Stmt {
+	return rq.Stmt{SQL: `DELETE FROM heimdall_member_grant WHERE user_id = ? AND NOT EXISTS
+		(SELECT 1 FROM heimdall_member m WHERE m.user_id = ? AND m.role = 'auditor')`, Args: []any{user, user}}
+}
+
+// SetAuditor makes the user an auditor until ends, or moves the end of one, only while their role still is old
+// (empty: no member), the actor may manage members and the user is not the owner. The caller reads the member back.
+func (s Store) SetAuditor(ctx context.Context, actor, user, old string, ends, now time.Time, revoke ...string) error {
+	at, end := now.UnixMilli(), ends.UnixMilli()
+	stmt := rq.Stmt{
+		SQL: `INSERT INTO heimdall_member (user_id, tenant_id, role, added_by, added_at, updated_at, expires_at)
+			SELECT id, ?, 'auditor', ?, ?, ?, ? FROM heimdall_user WHERE id = ? AND status <> 'deleted'
+			AND ` + mayManage + ` ON CONFLICT(user_id) DO NOTHING`,
+		Args: []any{s.Tenant, actor, at, at, end, user, actor},
+	}
+	stmts := []rq.Stmt{dropEnded(user, at)}
+	if old != "" {
+		stmts = revocations(user, revoke, at, stillHeld, user, old, actor)
+		stmt = rq.Stmt{
+			SQL: `UPDATE heimdall_member SET role = 'auditor', expires_at = ?, updated_at = ? WHERE user_id = ? AND role = ?
+				AND role <> 'owner' AND ` + mayManage,
+			Args: []any{end, at, user, old, actor},
+		}
+	}
+	// A grant never outlives the role.
+	shorten := rq.Stmt{SQL: `UPDATE heimdall_member_grant SET expires_at = ? WHERE user_id = ? AND expires_at > ? AND EXISTS
+		(SELECT 1 FROM heimdall_member m WHERE m.user_id = ? AND m.role = 'auditor' AND m.expires_at = ?)`,
+		Args: []any{end, user, end, user, end}}
+	_, err := s.DB.Exec(ctx, append(stmts, stmt, shorten)...)
+	return err
+}
+
+// PutGrant gives one auditor a permission until ends, or moves the end of that grant. Only the owner gives one, only
+// to an auditor whose role has not ended, and never past the end of the role. The caller reads the member back.
+func (s Store) PutGrant(ctx context.Context, actor, user, permission string, ends, now time.Time) error {
+	at, end := now.UnixMilli(), ends.UnixMilli()
+	_, err := s.DB.Exec(ctx, rq.Stmt{
+		SQL: `INSERT INTO heimdall_member_grant (user_id, tenant_id, permission, expires_at, given_by, given_at)
+			SELECT m.user_id, ?, ?, ?, ?, ? FROM heimdall_member m JOIN heimdall_user u ON u.id = m.user_id
+			WHERE m.user_id = ? AND m.role = 'auditor' AND m.expires_at > ? AND m.expires_at >= ? AND u.status <> 'deleted'
+			AND ` + isOwner + `
+			ON CONFLICT(user_id, permission) DO UPDATE SET expires_at = excluded.expires_at, given_by = excluded.given_by,
+				given_at = excluded.given_at`,
+		Args: []any{s.Tenant, permission, end, actor, at, user, at, end, actor},
+	})
+	return err
+}
+
+// RemoveGrant takes a grant back. Only the owner does. A grant that is not there is no fault.
+func (s Store) RemoveGrant(ctx context.Context, actor, user, permission string) error {
+	_, err := s.DB.Exec(ctx, rq.Stmt{
+		SQL:  `DELETE FROM heimdall_member_grant WHERE user_id = ? AND permission = ? AND ` + isOwner,
+		Args: []any{user, permission, actor},
+	})
+	return err
+}
+
+// EndedMembers are the members whose role has ended and whose row is still there.
+func (s Store) EndedMembers(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{
+		SQL:  `SELECT user_id FROM heimdall_member WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY user_id`,
+		Args: []any{now.UnixMilli()}})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// RemoveEnded takes away the row of a member whose role has ended, with their grants, and every grant that has ended.
+// A role whose end was moved in between stays.
+func (s Store) RemoveEnded(ctx context.Context, user string, now time.Time) error {
+	at := now.UnixMilli()
+	_, err := s.DB.Exec(ctx,
+		dropEnded(user, at), noGrantsLeft(user),
+		rq.Stmt{SQL: `DELETE FROM heimdall_member_grant WHERE expires_at <= ?`, Args: []any{at}})
 	return err
 }
 
@@ -157,7 +262,7 @@ func (s Store) RemoveMember(ctx context.Context, actor, user, old string, now ti
 	_, err := s.DB.Exec(ctx, append(stmts, rq.Stmt{
 		SQL:  `DELETE FROM heimdall_member WHERE user_id = ? AND role = ? AND role <> 'owner' AND ` + mayManage,
 		Args: []any{user, old, actor},
-	})...)
+	}, noGrantsLeft(user))...)
 	return err
 }
 
@@ -189,7 +294,8 @@ func (s Store) Members(ctx context.Context, user string, after After, limit int)
 	at, id := after.bounds()
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
 		SQL: `SELECT m.user_id, m.role, m.added_by, m.added_at, u.email, u.email_verified_at IS NOT NULL, u.display_name,
-			COALESCE(u.locale, ''), u.status, u.attributes, u.created_at, COALESCE(u.last_signin_at, 0), u.version
+			COALESCE(u.locale, ''), u.status, u.attributes, u.created_at, COALESCE(u.last_signin_at, 0), u.version,
+			COALESCE(m.expires_at, 0), ` + grantsJSON + `
 			FROM heimdall_member m JOIN heimdall_user u ON u.id = m.user_id
 			WHERE (? = '' OR m.user_id = ?) AND (m.added_at < ? OR (m.added_at = ? AND m.user_id < ?) OR ? = '')
 			ORDER BY m.added_at DESC, m.user_id DESC LIMIT ?`,
@@ -201,12 +307,19 @@ func (s Store) Members(ctx context.Context, user string, after After, limit int)
 	var out []Member
 	for rows.Next() {
 		var (
-			m                                Member
-			verified, added, created, signed int64
+			m                                      Member
+			verified, added, created, signed, ends int64
+			grants                                 string
 		)
 		if err := rows.Scan(&m.User.ID, &m.Role, &m.AddedBy, &added, &m.User.Email, &verified, &m.User.DisplayName,
-			&m.User.Locale, &m.User.Status, &m.Attributes, &created, &signed, &m.Version); err != nil {
+			&m.User.Locale, &m.User.Status, &m.Attributes, &created, &signed, &m.Version, &ends, &grants); err != nil {
 			return nil, err
+		}
+		if m.Grants, err = grantsOf(grants); err != nil {
+			return nil, err
+		}
+		if ends != 0 {
+			m.ExpiresAt = time.UnixMilli(ends).UTC()
 		}
 		m.User.Verified = verified != 0
 		m.AddedAt, m.CreatedAt = time.UnixMilli(added).UTC(), time.UnixMilli(created).UTC()

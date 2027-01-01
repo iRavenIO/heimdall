@@ -90,7 +90,7 @@ func (v *values) List(name string) []string {
 		if s, ok := v.given.Load().([]string); ok {
 			return s
 		}
-		return []string{"admin", "developer", "reader", "manager"}
+		return []string{"admin", "developer", "reader", "manager", "auditor"}
 	}
 	return nil
 }
@@ -144,7 +144,7 @@ func newWorld(t *testing.T) *world {
 	s.mustMigrate(t)
 	clk := testkit.Clock(time.Now().UTC().Truncate(time.Millisecond))
 	w := &world{setup: s, t: t, clk: clk, cache: testkit.Cache(clk), queue: testkit.Queue(s.stack.Tenant, clk),
-		store: store.Store{DB: s.db, Tenant: s.stack.Tenant}, set: &values{}, logs: &safeBuffer{}}
+		store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk}, set: &values{}, logs: &safeBuffer{}}
 	w.set.mail.Store("mail.test.invalid")
 	logx.Setup(w.logs, logx.Word("test"), true)
 	t.Cleanup(func() { logx.Setup(io.Discard, logx.Word("test"), false) })

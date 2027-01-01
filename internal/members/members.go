@@ -47,6 +47,15 @@ type memberBody struct {
 	Role    string   `json:"role"`
 	AddedBy string   `json:"added_by"`
 	AddedAt string   `json:"added_at"`
+	// ExpiresAt is the end of an auditor's role, and null for every other role. Grants are what the owner gave to this
+	// one auditor beside the role.
+	ExpiresAt *string     `json:"expires_at"`
+	Grants    []grantBody `json:"grants"`
+}
+
+type grantBody struct {
+	Permission string `json:"permission"`
+	ExpiresAt  string `json:"expires_at"`
 }
 
 // when is a moment as an answer writes it, null for none.
@@ -65,7 +74,12 @@ func body(m store.Member) memberBody {
 	if m.User.Locale != "" {
 		u.Locale = &m.User.Locale
 	}
-	return memberBody{User: u, Role: m.Role, AddedBy: m.AddedBy, AddedAt: m.AddedAt.Format(stamp)}
+	grants := []grantBody{}
+	for _, g := range m.Grants {
+		grants = append(grants, grantBody{Permission: g.Permission, ExpiresAt: time.UnixMilli(g.Ends).UTC().Format(stamp)})
+	}
+	return memberBody{User: u, Role: m.Role, AddedBy: m.AddedBy, AddedAt: m.AddedAt.Format(stamp), ExpiresAt: when(m.ExpiresAt),
+		Grants: grants}
 }
 
 // page reads the place and the size of a list.
@@ -143,6 +157,20 @@ func (h *Handlers) manager(ctx context.Context, actor string) error {
 // user's sessions: before the write, so that a failure after it cannot leave them, and again after it, for a
 // sign-in made in between.
 func (h *Handlers) change(ctx context.Context, actor, user, role string, revoke ...string) error {
+	return h.changeUntil(ctx, actor, user, role, time.Time{}, revoke...)
+}
+
+// endOf is the end of the member's role, and zero for a role without one and for no member.
+func (h *Handlers) endOf(ctx context.Context, user string) (time.Time, error) {
+	members, err := h.Store.Members(ctx, user, store.After{}, 1)
+	if err != nil || len(members) == 0 {
+		return time.Time{}, err
+	}
+	return members[0].ExpiresAt, nil
+}
+
+// changeUntil is change for a role that ends: ends is the end of an auditor, and zero for every other role.
+func (h *Handlers) changeUntil(ctx context.Context, actor, user, role string, ends time.Time, revoke ...string) error {
 	// Begun, it is finished: a caller who goes away between the write and the ending must not leave the sessions.
 	ctx, cancel := sess.Finish(ctx)
 	defer cancel()
@@ -157,13 +185,21 @@ func (h *Handlers) change(ctx context.Context, actor, user, role string, revoke 
 		if old == domain.RoleOwner || actor == user && role != "" {
 			return errs.New("forbidden")
 		}
-		// The rights of a manager are in their token, and none of them goes with another role.
-		lowered := domain.Rank(role) < domain.Rank(old) || old == domain.RoleManager
+		var before time.Time
+		if old == domain.RoleAuditor {
+			if before, err = h.endOf(ctx, user); err != nil {
+				return err
+			}
+		}
+		// The rights of a manager and the grants of an auditor are in their token, and none of them goes with another
+		// role. An auditor whose end comes earlier loses the time between.
+		lowered := domain.Rank(role) < domain.Rank(old) || old == domain.RoleManager ||
+			old == domain.RoleAuditor && (role != old || ends.Before(before))
 		// Keys are revoked with a role that is lost, and with no other change.
 		if len(revoke) > 0 && !lowered {
 			return httpx.Invalid("revoke_keys")
 		}
-		if old == role {
+		if old == role && ends.Equal(before) {
 			return nil
 		}
 		if lowered {
@@ -175,9 +211,12 @@ func (h *Handlers) change(ctx context.Context, actor, user, role string, revoke 
 				return err
 			}
 		}
-		if role == "" {
+		switch role {
+		case "":
 			err = h.Store.RemoveMember(ctx, actor, user, old, h.Clock.Now(), revoke...)
-		} else {
+		case domain.RoleAuditor:
+			err = h.Store.SetAuditor(ctx, actor, user, old, ends, h.Clock.Now(), revoke...)
+		default:
 			err = h.Store.SetRole(ctx, actor, user, old, role, h.Clock.Now(), revoke...)
 		}
 		h.Sessions.Published().Refresh(ctx, user)
@@ -188,8 +227,17 @@ func (h *Handlers) change(ctx context.Context, actor, user, role string, revoke 
 		if err == nil && now != role {
 			continue
 		}
+		if err == nil && role == domain.RoleAuditor {
+			after, failed := h.endOf(ctx, user)
+			if failed == nil && !after.Equal(ends) {
+				continue
+			}
+			err = failed
+		}
 		// Before anything that may fail, and when the role cannot be read back: a call repeated finds nothing to tell.
-		h.publish(ctx, actor, user, old, role)
+		if old != role {
+			h.publish(ctx, actor, user, old, role)
+		}
 		if err != nil {
 			return err
 		}
@@ -211,7 +259,7 @@ func (h *Handlers) given(role string) bool {
 // keysToLose are the keys that a member with another role made.
 func (h *Handlers) keysToLose(ctx context.Context, id string) ([]string, error) {
 	role, err := h.Store.RoleOf(ctx, id)
-	if err != nil || role == "" || role == domain.RoleManager {
+	if err != nil || role == "" || role == domain.RoleManager || role == domain.RoleAuditor {
 		return nil, err
 	}
 	made, err := h.Store.MadeKeys(ctx, id)
@@ -229,8 +277,9 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var in struct {
-		Role   string   `json:"role"`
-		Revoke []string `json:"revoke_keys"`
+		Role      string   `json:"role"`
+		ExpiresAt string   `json:"expires_at"`
+		Revoke    []string `json:"revoke_keys"`
 	}
 	if err := decodeUpTo(r, &in, maxUserBody); err != nil {
 		return err
@@ -240,6 +289,15 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) error {
 	}
 	if domain.Rank(in.Role) == 0 {
 		return httpx.Invalid("role")
+	}
+	// An auditor has an end, and no other role has one.
+	var ends time.Time
+	if in.Role == domain.RoleAuditor {
+		if ends, err = h.endIn(in.ExpiresAt); err != nil {
+			return err
+		}
+	} else if in.ExpiresAt != "" {
+		return httpx.Invalid("expires_at")
 	}
 	if !h.given(in.Role) {
 		return errs.New("forbidden", map[string]any{"reason": "role_not_given"})
@@ -252,8 +310,8 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) error {
 	if !found || u.Status == "deleted" {
 		return errs.New("not_found")
 	}
-	if in.Revoke == nil && in.Role == domain.RoleManager {
-		// A manager makes no key, so the keys from before go too, unless the caller says which ones, or none.
+	if in.Revoke == nil && (in.Role == domain.RoleManager || in.Role == domain.RoleAuditor) {
+		// A manager and an auditor make no key, so the keys from before go too, unless the caller says which ones, or none.
 		if in.Revoke, err = h.keysToLose(ctx, id); err != nil {
 			return err
 		}
@@ -262,7 +320,7 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := h.change(ctx, c.User, id, in.Role, revoke...); err != nil {
+	if err := h.changeUntil(ctx, c.User, id, in.Role, ends, revoke...); err != nil {
 		return err
 	}
 	members, err := h.Store.Members(ctx, id, store.After{}, 1)

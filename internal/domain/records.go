@@ -120,7 +120,11 @@ type Group struct {
 
 // Profile is what a user's own record holds beside domain.User.
 type Profile struct {
-	Role, Attributes     string
+	Role, Attributes string
+	// RoleEnds is when the role ends, and zero when it has no end. Grants are the permissions this one member holds
+	// beside the role at this moment.
+	RoleEnds             time.Time
+	Grants               []string
 	Groups               []Group
 	CreatedAt            int64 // milliseconds
 	HasPassword, HasTOTP bool
