@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/iRavenIO/heimdall/internal/account"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/totp"
@@ -36,6 +37,7 @@ type Factors interface {
 	ConfirmTOTP(ctx context.Context, user, old, sealed string, now time.Time, mailbox bool) (bool, error)
 	SwapTOTP(ctx context.Context, user, old, sealed string) (bool, error)
 	DeleteTOTP(ctx context.Context, user, sealed string) (bool, error)
+	StopTOTPOff(ctx context.Context, user string) (bool, error)
 	InvitedAddress(ctx context.Context, norm string, now time.Time) (domain.Invite, bool, error)
 	UserKeys(ctx context.Context, user string) ([]domain.UserKey, error)
 	ClearUnverified(ctx context.Context, user, name string, now time.Time) error
@@ -79,8 +81,26 @@ func (h *Handlers) once(ctx context.Context, user string, step int64) (bool, err
 }
 
 // proves says whether code is the time-based code of the confirmed secret, or one of its recovery codes. A
-// step and a recovery code pass once. It gives the sealed value as it is afterwards.
+// step and a recovery code pass once. It gives the sealed value as it is afterwards. Whoever proves it has the code:
+// if somebody else asked to take it off the account, that stops here.
 func (h *Handlers) proves(ctx context.Context, user, code string) (string, bool, error) {
+	sealed, ok, err := h.provesCode(ctx, user, code)
+	if err != nil || !ok {
+		return sealed, ok, err
+	}
+	return sealed, true, h.stopTOTPOff(ctx, user, "code")
+}
+
+// stopTOTPOff ends the waiting of a code that somebody else asked to take off, and tells it if one was waiting.
+func (h *Handlers) stopTOTPOff(ctx context.Context, user, how string) error {
+	stopped, err := h.Factors.StopTOTPOff(ctx, user)
+	if err == nil && stopped {
+		account.TOTPOff(ctx, h.Queue, actor(user), "stopped", user, how)
+	}
+	return err
+}
+
+func (h *Handlers) provesCode(ctx context.Context, user, code string) (string, bool, error) {
 	row, found, err := h.Factors.TOTP(ctx, user)
 	if err != nil || !found || !row.Confirmed {
 		return "", false, err

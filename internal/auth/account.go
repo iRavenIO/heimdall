@@ -82,12 +82,15 @@ type meBody struct {
 	Role        string   `json:"role"`
 	Rights      []string `json:"rights"`
 	// RoleExpiresAt is the end of an auditor's role, and null for a role without an end.
-	RoleExpiresAt *string        `json:"role_expires_at"`
-	Groups        []domain.Group `json:"groups"`
-	Attributes    any            `json:"attributes"`
-	HasPassword   bool           `json:"has_password"`
-	HasTOTP       bool           `json:"has_totp"`
-	Created       string         `json:"created_at"`
+	RoleExpiresAt *string `json:"role_expires_at"`
+	// TOTPOffAt is when the time-based code is taken off because somebody else asked for it. The person stops it with
+	// DELETE /heimdall/v1/me/totp/removal, or by signing in with the code.
+	TOTPOffAt   *string        `json:"totp_off_at"`
+	Groups      []domain.Group `json:"groups"`
+	Attributes  any            `json:"attributes"`
+	HasPassword bool           `json:"has_password"`
+	HasTOTP     bool           `json:"has_totp"`
+	Created     string         `json:"created_at"`
 }
 
 func (h *Handlers) meOf(ctx context.Context, u domain.User) (meBody, error) {
@@ -97,7 +100,7 @@ func (h *Handlers) meOf(ctx context.Context, u domain.User) (meBody, error) {
 	}
 	return meBody{ID: u.ID, Email: u.Email, Verified: u.Verified, DisplayName: u.DisplayName, Locale: optional(u.Locale),
 		Role: p.Role, RoleExpiresAt: optionalTime(p.RoleEnds), Rights: h.rights(p), Groups: p.Groups, Attributes: json.RawMessage(p.Attributes), HasPassword: p.HasPassword,
-		HasTOTP: p.HasTOTP, Created: stamp(p.CreatedAt)}, nil
+		HasTOTP: p.HasTOTP, TOTPOffAt: optionalTime(p.TOTPOff), Created: stamp(p.CreatedAt)}, nil
 }
 
 // showMe is GET /heimdall/v1/me, the one route of an account that a key acting for a user may call.

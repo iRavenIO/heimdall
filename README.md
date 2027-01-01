@@ -63,6 +63,16 @@ An auditor is somebody from outside who reads for a time. `PUT /heimdall/v1/memb
 - A grant or a role that is taken back, or whose end is moved earlier, ends the sessions of the auditor.
 - An auditor makes no key of the installation, and an invitation cannot carry the role.
 
+## A lost time-based code
+
+A person who lost the device of their time-based code, and the recovery codes, cannot sign in. Nobody takes the code off at once.
+
+- An owner or an administrator asks: `POST /heimdall/v1/users/{id}/totp/removal`, after a sign-in less than 10 minutes old. Not for themselves, not for the owner, and not with a key.
+- It waits 24 hours. The person gets a mail where mail is set up; the answer says whether it was sent, so that the one who asked tells them otherwise.
+- In that time it stops when the person signs in with the code or a recovery code, when the person calls `DELETE /heimdall/v1/me/totp/removal`, or when the owner or an administrator calls `DELETE /heimdall/v1/users/{id}/totp/removal`.
+- After the 24 hours the code and its recovery codes are gone and the sessions of the person end. The password, the passkeys and the role stay.
+- For the owner's own account, whoever runs the installation uses the command: `kubectl exec -it <pod> -- /heimdall totp-off person@example.com`. It works at once, and only with a terminal.
+
 ## Strong keys
 
 Products decide by group and by attribute who may do what. A key with `heimdall.users.write` changes the groups and attributes of people, and one with `heimdall.groups.write` makes and removes groups. **So a key with one of these scopes decides over access by group and attribute in every product, and is as strong as an administrator there.** This is meant so.
@@ -87,6 +97,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.user.password_link` | whoever runs the installation makes a link that sets a password | `user` |
 | `odin.heimdall.session.revoked` | sessions of a user end | `user`, `sessions` |
 | `odin.heimdall.member.changed` | a role is given, changed or lost | `user`, `role`, `by`; `by` is empty when the role of an auditor ended by itself |
+| `odin.heimdall.user.totp_off_asked`, `.totp_off_stopped`, `.totp_off_done` | somebody asked to take a time-based code off another account; it was stopped; it was taken off | `user`, `by`, `how` (`member`, `person`, `code`, `waited` or `command`) |
 | `odin.heimdall.member.grant_changed` | the owner gave one auditor a permission, or took it back | `user`, `permission`, `change` (`given` or `taken`), `by` |
 | `odin.heimdall.member.role_changed` | the same, and a role that goes with a deleted account | `user`, `before`, `after`; the empty text is no role |
 | `odin.heimdall.owner.changed` | the owner gives the installation to another, once for each transfer. Not for the first owner | `before`, `after`: the users |

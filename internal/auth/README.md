@@ -44,6 +44,7 @@ The service `auth`: sign-in, registration, password reset, the first owner and O
 - A password that somebody else set gives no code, session or token. The sign-in takes a new one first (`new_password`), and getting in by another way removes the given one. A way to sign in by a password reads the mark and the hash together with `Users.Password`.
 - A passkey challenge, a time-based step and a recovery code pass once.
 - A confirmed time-based code is removed only with a code, or within 10 minutes of a sign-in, and is never written over.
+- When somebody else asked to take the code off (see `members`), a proved code or recovery code stops that, and so does the person with `DELETE /heimdall/v1/me/totp/removal`. The account card shows the time in `totp_off_at`.
 - The `me` routes refuse a key and a session that has ended.
 - Another application reaches a `me` route only with the claim `own_app`, and only one registered with `withOwnApp`. That function goes when `authz.Rule` can say it.
 - A sign-in with an application's own screens gives `openid email profile`; a client marked `own_app` gets its whole list. `/authorize` asks for consent, marked or not.

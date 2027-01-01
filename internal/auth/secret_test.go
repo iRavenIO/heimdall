@@ -121,6 +121,7 @@ var otherRoutes = []string{
 	"POST /heimdall/v1/me/totp",
 	"POST /heimdall/v1/me/totp/confirm",
 	"DELETE /heimdall/v1/me/totp",
+	"DELETE /heimdall/v1/me/totp/removal",
 	"GET /heimdall/.well-known/jwks.json",
 	"GET /heimdall/.well-known/openid-configuration",
 	"GET /.well-known/apple-app-site-association",

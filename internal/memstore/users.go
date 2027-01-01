@@ -21,6 +21,7 @@ type Users struct {
 	Seals   map[string]string // the sealed time-based code of a user
 	Owned   map[string][]domain.UserKey
 	Signing map[string][]store.Signer        // the signing keys of an owner
+	TOTPOff map[string]bool                  // whose time-based code waits to be taken off
 	Outside map[string]domain.ProviderRecord // providers
 	// Identities names the user of a provider and subject.
 	Identities map[string]string

@@ -633,3 +633,46 @@ func TestPasskey_RemovalNeedsARecentSignIn(t *testing.T) {
 	require.Contains(t, a.raw, "sign_in_again")
 	require.Len(t, f.api(t, old, "GET", "me/passkeys", nil).body["passkeys"], 1)
 }
+
+// Somebody else asked to take the code off. Whoever signs in with the code, or with a recovery code, has it: the
+// waiting stops. The person can stop it on their own account too. A wrong code stops nothing.
+func TestTOTP_ProvingTheCodeStopsItsRemoval(t *testing.T) {
+	f := build(t)
+	u := f.person(t, "active", true)
+	token := f.session(t, u)
+	secret, codes := f.enrol(t, token)
+	waits := func() { f.users.TOTPOff = map[string]bool{u.ID: true} }
+	stopped := func() []map[string]string {
+		var out []map[string]string
+		for _, s := range f.queue.Sent("odin.heimdall.user.totp_off_stopped") {
+			var d map[string]string
+			require.NoError(t, json.Unmarshal(s.Data, &d))
+			out = append(out, d)
+		}
+		return out
+	}
+
+	waits()
+	require.Equal(t, "invalid_credentials", f.totp(t, f.secondWait(t, u), "000000").code())
+	require.True(t, f.users.TOTPOff[u.ID], "a wrong code stops nothing")
+	require.Empty(t, stopped())
+
+	require.Equal(t, "ready", f.totp(t, f.secondWait(t, u), f.now(t, secret)).text("state"))
+	require.False(t, f.users.TOTPOff[u.ID])
+	require.Equal(t, []map[string]string{{"user": u.ID, "by": u.ID, "how": "code"}}, stopped())
+
+	waits()
+	require.Equal(t, "ready", f.totp(t, f.secondWait(t, u), codes[0]).text("state"))
+	require.False(t, f.users.TOTPOff[u.ID], "a recovery code stops it too")
+	require.Len(t, stopped(), 2)
+
+	// The person stops it on their own account. A repeat finds nothing to stop, and tells nothing.
+	waits()
+	require.Equal(t, 204, f.api(t, token, "DELETE", "me/totp/removal", nil).status)
+	require.False(t, f.users.TOTPOff[u.ID])
+	require.Equal(t, 204, f.api(t, token, "DELETE", "me/totp/removal", nil).status)
+	all := stopped()
+	require.Len(t, all, 3)
+	require.Equal(t, map[string]string{"user": u.ID, "by": u.ID, "how": "person"}, all[2])
+	require.Equal(t, 401, f.api(t, "", "DELETE", "me/totp/removal", nil).status)
+}

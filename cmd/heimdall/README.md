@@ -23,7 +23,8 @@ All but `version` need the boot settings: `ODIN_NAME` (`dev` on a development st
 ## Rules
 
 - `password-link <address>` shows a link that sets the password of an account. Run it in the container of `auth`, with a terminal: `kubectl exec -it <pod> -- /heimdall password-link person@example.com`. The link goes to the terminal and into no log. It works once, for 15 minutes. Every use stands in the record as `odin.heimdall.user.password_link`. Give the link to nobody but the person of the account.
-- Exactly one argument, and one more for `password-link`. Anything else prints the usage and exits with 2.
+- `totp-off <address>` takes the time-based code off an account at once and ends its sessions. It is for an account that nobody else can ask for: the owner's. Run it as `password-link`, with a terminal; without one it does nothing.
+- Exactly one argument, and one more for `password-link` and `totp-off`. Anything else prints the usage and exits with 2.
 - A start that the installed release refuses exits with `version.ExitRefused`. Any other failure exits with 1.
 - `version` needs no settings and no store.
 

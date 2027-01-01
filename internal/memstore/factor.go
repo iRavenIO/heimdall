@@ -130,6 +130,15 @@ func (u *Users) SwapTOTP(_ context.Context, user, old, sealed string) (bool, err
 	return true, nil
 }
 
+// StopTOTPOff is as store.Store has it. TOTPOff says whose code waits to be taken off.
+func (u *Users) StopTOTPOff(_ context.Context, user string) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	waited := u.TOTPOff[user]
+	delete(u.TOTPOff, user)
+	return waited, nil
+}
+
 // DeleteTOTP is as store.Store has it.
 func (u *Users) DeleteTOTP(_ context.Context, user, sealed string) (bool, error) {
 	u.mu.Lock()

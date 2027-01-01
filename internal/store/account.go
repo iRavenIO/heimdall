@@ -20,7 +20,8 @@ func (s Store) Profile(ctx context.Context, user string) (domain.Profile, error)
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
 		SQL: `SELECT COALESCE(m.role, ''), COALESCE(m.expires_at, 0), ` + grantsJSON + `, u.attributes, u.created_at,
 				EXISTS (SELECT 1 FROM heimdall_password w WHERE w.user_id = u.id),
-				EXISTS (SELECT 1 FROM heimdall_totp t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
+				EXISTS (SELECT 1 FROM heimdall_totp t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL),
+				COALESCE((SELECT off_at FROM heimdall_totp t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL), 0)
 			FROM heimdall_user u LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE u.id = ?`,
 		Args: []any{user},
 	})
@@ -28,11 +29,14 @@ func (s Store) Profile(ctx context.Context, user string) (domain.Profile, error)
 		return p, err
 	}
 	var (
-		password, totp, ends int64
-		given                string
+		password, totp, ends, off int64
+		given                     string
 	)
-	if err := rows.Scan(&p.Role, &ends, &given, &p.Attributes, &p.CreatedAt, &password, &totp); err != nil {
+	if err := rows.Scan(&p.Role, &ends, &given, &p.Attributes, &p.CreatedAt, &password, &totp, &off); err != nil {
 		return p, err
+	}
+	if off != 0 {
+		p.TOTPOff = time.UnixMilli(off).UTC()
 	}
 	grants, err := grantsOf(given)
 	if err != nil {
