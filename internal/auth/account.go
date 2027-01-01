@@ -74,18 +74,20 @@ func optional(s string) *string {
 }
 
 type meBody struct {
-	ID          string         `json:"id"`
-	Email       string         `json:"email"`
-	Verified    bool           `json:"email_verified"`
-	DisplayName string         `json:"display_name"`
-	Locale      *string        `json:"locale"`
-	Role        string         `json:"role"`
-	Rights      []string       `json:"rights"`
-	Groups      []domain.Group `json:"groups"`
-	Attributes  any            `json:"attributes"`
-	HasPassword bool           `json:"has_password"`
-	HasTOTP     bool           `json:"has_totp"`
-	Created     string         `json:"created_at"`
+	ID          string   `json:"id"`
+	Email       string   `json:"email"`
+	Verified    bool     `json:"email_verified"`
+	DisplayName string   `json:"display_name"`
+	Locale      *string  `json:"locale"`
+	Role        string   `json:"role"`
+	Rights      []string `json:"rights"`
+	// RoleExpiresAt is the end of an auditor's role, and null for a role without an end.
+	RoleExpiresAt *string        `json:"role_expires_at"`
+	Groups        []domain.Group `json:"groups"`
+	Attributes    any            `json:"attributes"`
+	HasPassword   bool           `json:"has_password"`
+	HasTOTP       bool           `json:"has_totp"`
+	Created       string         `json:"created_at"`
 }
 
 func (h *Handlers) meOf(ctx context.Context, u domain.User) (meBody, error) {
@@ -94,7 +96,7 @@ func (h *Handlers) meOf(ctx context.Context, u domain.User) (meBody, error) {
 		return meBody{}, err
 	}
 	return meBody{ID: u.ID, Email: u.Email, Verified: u.Verified, DisplayName: u.DisplayName, Locale: optional(u.Locale),
-		Role: p.Role, Rights: h.rights(p.Role), Groups: p.Groups, Attributes: json.RawMessage(p.Attributes), HasPassword: p.HasPassword,
+		Role: p.Role, RoleExpiresAt: optionalTime(p.RoleEnds), Rights: h.rights(p), Groups: p.Groups, Attributes: json.RawMessage(p.Attributes), HasPassword: p.HasPassword,
 		HasTOTP: p.HasTOTP, Created: stamp(p.CreatedAt)}, nil
 }
 
@@ -619,12 +621,22 @@ func (h *Handlers) export(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-// rights are what a manager may do. For another role the list is empty: the role says it.
-func (h *Handlers) rights(role string) []string {
-	if role != domain.RoleManager {
-		return []string{}
+// rights are what a manager may do, and what the owner gave to this one auditor. For another role the list is empty:
+// the role says it.
+func (h *Handlers) rights(p domain.Profile) []string {
+	if p.Role == domain.RoleManager {
+		return domain.Rights(h.Sessions.Settings.List(domain.ManagerRights))
 	}
-	return domain.Rights(h.Sessions.Settings.List(domain.ManagerRights))
+	return append([]string{}, p.Grants...)
+}
+
+// optionalTime is null for no time.
+func optionalTime(t time.Time) *string {
+	if t.IsZero() {
+		return nil
+	}
+	s := t.UTC().Format("2006-01-02T15:04:05.000Z")
+	return &s
 }
 
 // deleteMe removes the caller's account. Every step is safe to repeat, and the sessions end last: until then the

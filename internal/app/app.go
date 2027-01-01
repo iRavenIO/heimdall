@@ -319,7 +319,7 @@ func (p *program) tellOwner(ctx context.Context) {
 // records and the copy of the days keys were used.
 func (p *program) upkeep(ctx context.Context, id string) {
 	records := publish.Mail{Cache: p.cache, Sealer: p.sealer}
-	keys, signers := p.keys(), p.signers()
+	keys, signers, members := p.keys(), p.signers(), p.members()
 	users := publish.User{Cache: p.cache, Accounts: p.store(),
 		Names: func() []string { return p.settings.List(domain.AttributeNames) }}
 	userRecords := func() {
@@ -380,6 +380,9 @@ func (p *program) upkeep(ctx context.Context, id string) {
 		}
 		if err := signers.Publish(ctx, signers.Clock.Now()); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "signing_records.not_written", logx.ErrorKind("store"))
+		}
+		if err := members.EndRoles(ctx, members.Clock.Now()); err != nil && ctx.Err() == nil {
+			logx.Event(ctx, "roles.not_ended", logx.ErrorKind("store"))
 		}
 		if err := hourly(); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "keys.not_swept", logx.ErrorKind("store"))

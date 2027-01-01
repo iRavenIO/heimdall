@@ -77,6 +77,8 @@ func (h *Handlers) Register(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/members/{user}/card", h.card, authz.Rule{AllowUser: true}, httpx.Rate("member_card", 60))
 	rt.Handle("PUT /heimdall/v1/members/{id}", h.Sessions.Giving(h.put), write)
 	rt.Handle("DELETE /heimdall/v1/members/{id}", h.remove, write)
+	rt.Handle("PUT /heimdall/v1/members/{id}/grants/{permission}", h.Sessions.Giving(h.putGrant), write)
+	rt.Handle("DELETE /heimdall/v1/members/{id}/grants/{permission}", h.removeGrant, write)
 	rt.Handle("POST /heimdall/v1/members/transfer-owner", h.Sessions.Giving(h.transfer),
 		authz.Rule{Permission: "heimdall.owner.transfer"}, httpx.Idempotent())
 	config := authz.Rule{Permission: "heimdall.config.write"}

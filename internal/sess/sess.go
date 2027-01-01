@@ -938,10 +938,19 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 		if account.IdentitiesChanged != nil {
 			claims["identities_changed_at"] = *account.IdentitiesChanged
 		}
-		if account.Role != "" {
-			claims["role"] = account.Role
+		// A role with an end, and what one member holds beside it, give nothing after their end: the token names only what
+		// holds now, and does not outlive the first of them to end.
+		role, rights, first := domain.Held(account.Role, account.RoleEnds, account.Grants, now)
+		if role != "" {
+			claims["role"] = role
 		}
-		if account.Role == domain.RoleManager {
+		if len(rights) > 0 {
+			claims["rights"] = rights
+		}
+		if !first.IsZero() && first.Unix() < claims["exp"].(int64) {
+			claims["exp"] = first.Unix()
+		}
+		if role == domain.RoleManager {
 			claims["rights"] = domain.Rights(m.Settings.List(domain.ManagerRights))
 		}
 	} else {
