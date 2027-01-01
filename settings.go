@@ -42,6 +42,9 @@ func Settings() *settings.Set {
 		{Name: domain.ManagerRights, Type: "list", Default: []string{}, Format: "manager_right", MaxItems: 20, WriteRole: "owner"},
 		{Name: domain.GivenRoles, Type: "list", Default: []string{"admin", "developer", "reader", "manager"},
 			Allowed: []string{"admin", "developer", "reader", "manager"}, WriteRole: "owner"},
+		// Who may read the secret of a signing key is the owner's decision. Heimdall reads each entry itself and leaves out
+		// one that is wrong (domain.ParseSigningUses).
+		{Name: domain.SigningUses, Type: "list", Default: domain.DefaultSigningUses(), MaxItems: domain.MostSigningUses, WriteRole: "owner"},
 	},
 		// One first factor stays on. A time-based code is a second factor, so it is not one of them.
 		settings.AtLeastOneTrue("heimdall.signin.password.enabled", "heimdall.signin.email_code.enabled",
