@@ -20,9 +20,15 @@ type Users struct {
 	Keys    map[string]domain.Passkey
 	Seals   map[string]string // the sealed time-based code of a user
 	Owned   map[string][]domain.UserKey
-	Signing map[string][]store.Signer        // the signing keys of an owner
-	TOTPOff map[string]bool                  // whose time-based code waits to be taken off
-	Outside map[string]domain.ProviderRecord // providers
+	Signing map[string][]store.Signer // the signing keys of an owner
+	TOTPOff map[string]bool           // whose time-based code waits to be taken off
+	// GroupTable says which group an outside group of a provider is, by the provider and the outside name with a
+	// space between. FromProvider holds the groups a user has from a provider, by the user and the provider with a
+	// space between. Synced counts the calls of SyncGroups.
+	GroupTable   map[string]string
+	FromProvider map[string][]string
+	Synced       int
+	Outside      map[string]domain.ProviderRecord // providers
 	// Identities names the user of a provider and subject.
 	Identities map[string]string
 	// Accounts, when set, gets the account of every user that is made, so that a session can be made for it.

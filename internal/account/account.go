@@ -15,6 +15,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
 	"github.com/iRavenIO/odin/pkg/errs"
+	"github.com/iRavenIO/odin/pkg/logx"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -96,6 +97,20 @@ func (s Steps) Publish(ctx context.Context, k store.LiveKey) error {
 	}
 	if still, err := s.Store.LiveKey(ctx, k.Hash, s.Clock.Now()); err != nil || !still {
 		return records.Remove(ctx, k.Hash)
+	}
+	return nil
+}
+
+// GroupsChanged does what follows a change of a user's groups: the published record of the user and the records of
+// their keys name the groups, and the other products learn of it by the event.
+func (s Steps) GroupsChanged(ctx context.Context, by queue.Actor, user string) error {
+	s.Sessions.Published().Refresh(ctx, user)
+	if err := s.Republish(ctx, user); err != nil {
+		return err
+	}
+	err := s.Queue.Publish(ctx, "odin.heimdall.user.updated", by, map[string]any{"user": user, "fields": []string{"groups"}})
+	if err != nil {
+		logx.Event(ctx, "event.not_published", logx.ErrorKind("queue"))
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package memstore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
@@ -37,3 +38,23 @@ func (u *Users) AddIdentity(_ context.Context, user string, i domain.Identity, _
 
 // UseIdentity is as store.Store has it.
 func (u *Users) UseIdentity(context.Context, string, string, time.Time) error { return nil }
+
+// SyncGroups is as store.Store has it, of GroupTable.
+func (u *Users) SyncGroups(_ context.Context, user, provider string, outside []string, _ time.Time) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.Synced++
+	now := []string{}
+	for _, name := range outside {
+		if g, found := u.GroupTable[provider+" "+name]; found && !slices.Contains(now, g) {
+			now = append(now, g)
+		}
+	}
+	slices.Sort(now)
+	changed := !slices.Equal(now, u.FromProvider[user+" "+provider])
+	if u.FromProvider == nil {
+		u.FromProvider = map[string][]string{}
+	}
+	u.FromProvider[user+" "+provider] = now
+	return changed, nil
+}

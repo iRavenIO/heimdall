@@ -39,6 +39,7 @@ type Outside interface {
 	UserByIdentity(ctx context.Context, provider, subject string) (domain.User, bool, error)
 	AddIdentity(ctx context.Context, user string, i domain.Identity, now time.Time) error
 	UseIdentity(ctx context.Context, provider, subject string, now time.Time) error
+	SyncGroups(ctx context.Context, user, provider string, outside []string, now time.Time) (bool, error)
 }
 
 // SecretPlace binds the sealed secret of a provider to its record.
@@ -91,7 +92,8 @@ func (h *Handlers) outside(ctx context.Context, id string) (domain.ProviderRecor
 	if err != nil {
 		return p, sso.Provider{}, err
 	}
-	return p, sso.Provider{Kind: p.Kind, Issuer: p.Issuer, ClientID: p.ClientID, Secret: string(secret), Scopes: p.Scopes}, nil
+	return p, sso.Provider{Kind: p.Kind, Issuer: p.Issuer, ClientID: p.ClientID, Secret: string(secret), Scopes: p.Scopes,
+		GroupsClaim: p.GroupsClaim}, nil
 }
 
 func unavailable(err error) error {
@@ -274,6 +276,19 @@ func (h *Handlers) signInOutside(ctx context.Context, t txn.Transaction, entry s
 	found, err := h.byProvider(ctx, record, person)
 	if err != nil {
 		return err
+	}
+	// The groups that the provider names are set before the sign-in passes, so its token has them already. A claim
+	// that said nothing changes nothing.
+	if person.GroupsKnown {
+		changed, err := h.Outside.SyncGroups(ctx, found.user.ID, record.ID, person.Groups, h.Clock.Now())
+		if err != nil {
+			return err
+		}
+		if changed {
+			if err := h.steps().GroupsChanged(ctx, actor(found.user.ID), found.user.ID); err != nil {
+				return err
+			}
+		}
 	}
 	if found.claimed {
 		// A claim of the address ends what was before it, and this sign-in is after it.

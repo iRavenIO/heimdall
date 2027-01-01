@@ -156,7 +156,7 @@ func (s *setup) requireClients(t *testing.T) {
 		"cli_odin_internal " + s.stack.Tenant + " confidential 10",
 		"cli_yggdrasil " + s.stack.Tenant + " public 10",
 	}, read(t, s.db, "SELECT id || ' ' || tenant_id || ' ' || kind || ' ' || first_party || direct_signin FROM heimdall_client ORDER BY id"))
-	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
 }
 
 func TestMigrate_TwiceIsSame(t *testing.T) {
@@ -178,7 +178,9 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 		rq.Stmt{SQL: `ALTER TABLE heimdall_key DROP COLUMN client_id`}, rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN signin_changed_at`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_password DROP COLUMN set_by_other`}, rq.Stmt{SQL: `DROP TABLE heimdall_signer`},
 		rq.Stmt{SQL: `DROP TABLE heimdall_member_grant`}, rq.Stmt{SQL: `ALTER TABLE heimdall_totp DROP COLUMN off_at`},
-		rq.Stmt{SQL: `ALTER TABLE heimdall_totp DROP COLUMN off_by`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_totp DROP COLUMN off_by`}, rq.Stmt{SQL: `DROP TABLE heimdall_provider_group`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_provider DROP COLUMN groups_claim`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_group_member DROP COLUMN source`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_password (user_id, tenant_id, hash, updated_at) VALUES ('usr_old', ?, 'h', 1)`, Args: []any{s.stack.Tenant}},
 		rq.Stmt{SQL: `DELETE FROM heimdall_schema_migration WHERE number >= 6`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_key (id, tenant_id, name, hash, hint, scopes, created_by, created_at)

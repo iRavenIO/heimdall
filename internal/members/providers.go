@@ -23,8 +23,10 @@ import (
 // The outside sign-in providers. A secret goes in and never comes out.
 
 const (
-	mostProviders   = 20
-	maxProviderBody = 16 << 10
+	mostProviders = 20
+	// The table of groups may hold 500 names of 200 characters.
+	maxProviderBody = 192 << 10
+	mostClaimGroups = 500
 )
 
 var scopesOf = map[string]string{sso.Google: "openid email profile", sso.Microsoft: "openid email profile",
@@ -41,6 +43,10 @@ type providerBody struct {
 	JoinVerified   bool     `json:"join_verified_email"`
 	Enabled        bool     `json:"enabled"`
 	Version        int64    `json:"version"`
+	// GroupsClaim and Groups are of the kind oidc alone: the claim that carries a person's groups, and which outside
+	// group is which group of Heimdall.
+	GroupsClaim string                 `json:"groups_claim"`
+	Groups      []domain.ProviderGroup `json:"groups"`
 }
 
 // providerIn is what a write may say. An absent field stays as it is.
@@ -55,15 +61,70 @@ type providerIn struct {
 	JoinVerified   *bool     `json:"join_verified_email"`
 	Enabled        *bool     `json:"enabled"`
 	Version        int64     `json:"version"`
+	GroupsClaim    *string   `json:"groups_claim"`
+	// Groups replaces the table of the provider.
+	Groups *[]domain.ProviderGroup `json:"groups"`
 }
 
-func shown(p domain.ProviderRecord) providerBody {
+// shown is the provider as it is answered, with its table as it is stored.
+func (h *Handlers) shown(ctx context.Context, p domain.ProviderRecord) (providerBody, error) {
 	domains := p.AllowedDomains
 	if domains == nil {
 		domains = []string{}
 	}
+	groups := []domain.ProviderGroup{}
+	if p.Kind == sso.OIDC {
+		var err error
+		if groups, err = h.Store.ProviderGroups(ctx, p.ID); err != nil {
+			return providerBody{}, err
+		}
+	}
 	return providerBody{ID: p.ID, Kind: p.Kind, Name: p.Name, Issuer: p.Issuer, ClientID: p.ClientID, Scopes: p.Scopes,
-		AllowedDomains: domains, JoinVerified: p.JoinVerified, Enabled: p.Enabled, Version: p.Version}
+		AllowedDomains: domains, JoinVerified: p.JoinVerified, Enabled: p.Enabled, Version: p.Version,
+		GroupsClaim: p.GroupsClaim, Groups: groups}, nil
+}
+
+// claimGroups puts the claim and the table that were asked for onto p. Only the kind oidc has them. A group of the
+// table must be there.
+func (h *Handlers) claimGroups(ctx context.Context, p *domain.ProviderRecord, in providerIn) error {
+	if in.GroupsClaim == nil && in.Groups == nil {
+		return nil
+	}
+	if p.Kind != sso.OIDC {
+		return errs.New("invalid_request", map[string]any{"field": "groups_claim", "reason": "only_oidc"})
+	}
+	if in.GroupsClaim != nil {
+		if p.GroupsClaim = *in.GroupsClaim; p.GroupsClaim != "" && !text(p.GroupsClaim, 100) {
+			return invalid("groups_claim")
+		}
+	}
+	if in.Groups == nil {
+		return nil
+	}
+	if len(*in.Groups) > mostClaimGroups {
+		return invalid("groups")
+	}
+	all, err := h.Store.Groups(ctx, "")
+	if err != nil {
+		return err
+	}
+	there := map[string]bool{}
+	for _, g := range all {
+		there[g.ID] = true
+	}
+	p.Groups, there[""] = []domain.ProviderGroup{}, false
+	named := map[string]bool{}
+	for _, g := range *in.Groups {
+		if !text(g.Outside, 200) || named[g.Outside] {
+			return invalid("groups")
+		}
+		if !there[g.Group] {
+			return errs.New("invalid_request", map[string]any{"field": "groups", "reason": "unknown_group"})
+		}
+		named[g.Outside] = true
+		p.Groups = append(p.Groups, g)
+	}
+	return nil
 }
 
 func readProvider(r *http.Request) (providerIn, error) {
@@ -143,7 +204,7 @@ func (h *Handlers) apply(ctx context.Context, p *domain.ProviderRecord, in provi
 	if p.SecretSealed == "" {
 		return invalid("client_secret")
 	}
-	return nil
+	return h.claimGroups(ctx, p, in)
 }
 
 func (h *Handlers) listProviders(w http.ResponseWriter, r *http.Request) error {
@@ -156,7 +217,11 @@ func (h *Handlers) listProviders(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := []providerBody{}
 	for _, p := range all {
-		out = append(out, shown(p))
+		one, err := h.shown(r.Context(), p)
+		if err != nil {
+			return err
+		}
+		out = append(out, one)
 	}
 	return httpx.JSON(w, http.StatusOK, map[string]any{"providers": out})
 }
@@ -211,7 +276,11 @@ func (h *Handlers) addProvider(w http.ResponseWriter, r *http.Request) error {
 	}
 	p.Version = 1
 	h.configChanged(ctx, c.User, p.ID)
-	return httpx.JSON(w, http.StatusCreated, shown(p))
+	out, err := h.shown(ctx, p)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusCreated, out)
 }
 
 // changeProvider changes a provider. Its kind and issuer never change: its identities are of them.
@@ -260,7 +329,11 @@ func (h *Handlers) changeProvider(w http.ResponseWriter, r *http.Request) error 
 	}
 	p.Version++
 	h.configChanged(ctx, c.User, p.ID)
-	return httpx.JSON(w, http.StatusOK, shown(p))
+	out, err := h.shown(ctx, p)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusOK, out)
 }
 
 func (h *Handlers) removeProvider(w http.ResponseWriter, r *http.Request) error {
@@ -273,7 +346,7 @@ func (h *Handlers) removeProvider(w http.ResponseWriter, r *http.Request) error 
 	if _, found, err := h.Store.Provider(ctx, id); err != nil || !found {
 		return notFound(err)
 	}
-	removed, err := h.Store.DeleteProvider(ctx, id, h.Ways())
+	removed, members, err := h.Store.DeleteProvider(ctx, id, h.Ways())
 	if err != nil {
 		return err
 	}
@@ -281,6 +354,14 @@ func (h *Handlers) removeProvider(w http.ResponseWriter, r *http.Request) error 
 		return errs.New("last_signin_method")
 	}
 	h.configChanged(ctx, c.User, id)
+	// The memberships that came from the provider went with it, and the records of those users name their groups.
+	// What is missed here the upkeep writes within a minute.
+	for _, user := range members {
+		h.Sessions.Published().Refresh(ctx, user)
+		if err := h.steps().Republish(ctx, user); err != nil {
+			return err
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

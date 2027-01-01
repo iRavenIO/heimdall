@@ -6,7 +6,7 @@ Every rqlite statement of Heimdall.
 |---|---|
 | `store.go` | `Store`, signing keys, accounts, clients |
 | `account.go` | a user's own account, and deletion |
-| `provider.go` | outside providers and users' identities at them |
+| `provider.go` | outside providers, users' identities at them, the table of a provider's groups, and `SyncGroups`, which sets the groups a user has from a provider anew |
 | `signin.go` | users, passwords, invitations used, providers |
 | `member.go` | members, the owner, invitations, the end of an auditor's role and the grants to one auditor |
 | `key.go` | installation keys |

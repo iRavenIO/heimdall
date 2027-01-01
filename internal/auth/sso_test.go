@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -17,9 +18,11 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/sso/ssotest"
+	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/netguard"
 	"github.com/stretchr/testify/require"
@@ -758,4 +761,82 @@ func TestSSO_PrivateAddressByTheSwitch(t *testing.T) {
 	}
 	allow.Store(false)
 	require.Error(t, check("https://10.1.2.3"))
+}
+
+// noKeys is an account store whose users have no key of their own to bring up to date.
+type noKeys struct{ auth.Accounts }
+
+func (noKeys) LiveKeysOf(context.Context, string, time.Time) ([]store.LiveKey, error) {
+	return nil, nil
+}
+
+// The groups that the provider names are set at the sign-in, before it passes. What follows a change of groups by
+// hand follows here too, once for each change. A claim that says nothing changes nothing and refuses nobody.
+func TestSSO_GroupsFromTheClaim(t *testing.T) {
+	o := outsideFixture(t)
+	p := o.provider(sso.OIDC, func(p *domain.ProviderRecord) { p.GroupsClaim = "teams" })
+	o.h.Accounts = noKeys{o.h.Accounts}
+	o.users.GroupTable = map[string]string{p.ID + " engineering": "grp_eng", p.ID + " sales": "grp_sales"}
+	changes := func() []string {
+		var out []string
+		for _, s := range o.queue.Sent("odin.heimdall.user.updated") {
+			out = append(out, string(s.Data))
+		}
+		return out
+	}
+	held := func() []string {
+		for key, groups := range o.users.FromProvider {
+			require.True(t, strings.HasSuffix(key, " "+p.ID), key)
+			return groups
+		}
+		return nil
+	}
+
+	o.issuer.Claims["teams"] = []string{"engineering", "a name the table does not hold"}
+	o.signedIn(t, p)
+	require.Equal(t, []string{"grp_eng"}, held())
+	require.Equal(t, 1, o.users.Synced)
+	require.Len(t, changes(), 1)
+	require.Contains(t, changes()[0], `"fields":["groups"]`)
+
+	// The same groups again: nothing changed, so nothing is told.
+	o.signedIn(t, p)
+	require.Equal(t, 2, o.users.Synced)
+	require.Len(t, changes(), 1)
+
+	// A claim that cannot be used changes nothing, and the sign-in works.
+	for _, broken := range []any{7, map[string]any{"a": true}, nil} {
+		o.issuer.Claims["teams"] = broken
+		o.signedIn(t, p)
+		require.Equal(t, 2, o.users.Synced, "%v", broken)
+		require.Equal(t, []string{"grp_eng"}, held())
+	}
+
+	// One string is a list of one. What the claim no longer names goes.
+	o.issuer.Claims["teams"] = "sales"
+	o.signedIn(t, p)
+	require.Equal(t, []string{"grp_sales"}, held())
+	require.Len(t, changes(), 2)
+	o.issuer.Claims["teams"] = []string{}
+	o.signedIn(t, p)
+	require.Empty(t, held())
+	require.Len(t, changes(), 3)
+}
+
+// A provider that names no claim behaves as before, whatever its token holds.
+func TestSSO_NoGroupsClaimNoSync(t *testing.T) {
+	o := outsideFixture(t)
+	o.issuer.Claims["groups"] = []string{"engineering"}
+	p := o.provider(sso.OIDC)
+	o.users.GroupTable = map[string]string{p.ID + " engineering": "grp_eng"}
+	o.signedIn(t, p)
+	require.Zero(t, o.users.Synced)
+
+	// Only the kind oidc reads the claim.
+	named := o.provider(sso.Google, func(p *domain.ProviderRecord) { p.GroupsClaim = "groups" })
+	o.issuer.Claims["sub"] = "another"
+	o.issuer.Claims["email"] = "second.person@gmail.com"
+	o.signedIn(t, named)
+	require.Zero(t, o.users.Synced)
+	require.Empty(t, o.queue.Sent("odin.heimdall.user.updated"))
 }
