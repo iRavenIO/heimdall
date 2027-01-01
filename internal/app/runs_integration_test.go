@@ -147,7 +147,7 @@ func TestRun_Renewed(t *testing.T) {
 
 	// Not for ever: after a day the user has to come back.
 	last := second
-	for w.clk.Add(50 * time.Minute); ; w.clk.Add(50 * time.Minute) {
+	for w.clk.Add(30 * time.Minute); ; w.clk.Add(50 * time.Minute) { // the second one is 20 minutes old
 		got := w.ask(w.service, last, "slr_1", 60, "huginn.call")
 		if got.status != http.StatusCreated {
 			require.Equal(t, "invalid_grant", got.code())
@@ -175,6 +175,7 @@ func TestRun_Ended(t *testing.T) {
 
 	// A run that was ended and begun again does not wake its older token.
 	second := w.made(w.ask(w.service, w.token, "slr_1", 30, "huginn.call"))
+	w.clk.Add(5 * time.Second) // a service remembers the end for that long
 	_, status = check(w.verifier, second)
 	require.Equal(t, http.StatusOK, status)
 	w.dead(first)
