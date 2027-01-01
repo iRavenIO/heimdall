@@ -47,7 +47,7 @@ func (w *runWorld) serviceKey(name string, scopes ...string) string {
 	w.t.Helper()
 	list, err := json.Marshal(scopes)
 	require.NoError(w.t, err)
-	_, secret := w.makeKey(w.signIn(w.owner), fmt.Sprintf(`{"name":%q,"client":{"new":%q},"scopes":%s}`, name, name, list))
+	_, secret := w.makeKey(w.signIn(w.owner), fmt.Sprintf(`{"name":%q,"client":{"name":%q},"scopes":%s}`, name, name, list))
 	return secret
 }
 
@@ -285,7 +285,7 @@ func TestRun_RightsOfTheKey(t *testing.T) {
 	for _, scope := range []string{"run:heimdall.users.write", "run:act_for_user", "run:", "run:run:huginn.call"} {
 		w.refused(w.call("POST", "/heimdall/v1/keys", w.signIn(w.owner), `{"name":"n","scopes":["`+scope+`"]}`), http.StatusBadRequest, "invalid_request")
 	}
-	_, secret := w.makeKey(w.signIn(w.owner), `{"name":"ceiling","client":{"new":"dagr"},"scopes":["huginn.ceiling.run"]}`)
+	_, secret := w.makeKey(w.signIn(w.owner), `{"name":"ceiling","client":{"name":"dagr"},"scopes":["huginn.ceiling.run"]}`)
 	caller, _ := check(w.verifier, secret)
 	require.Equal(t, []string{"huginn.ceiling.run"}, caller.Scopes)
 	require.True(t, ids.Valid(caller.Client, "kcl"))
