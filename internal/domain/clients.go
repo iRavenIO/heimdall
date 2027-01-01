@@ -15,6 +15,30 @@ const (
 	ClientPortal  = "cli_draupnir"
 )
 
+// audiences are the products for which alone a token can be made. Such a token is taken by that product and by no
+// other, and lives for AudienceLife.
+var audiences = []string{"bifrost"}
+
+// AudienceOf reads the resource that a client names at the token route (RFC 8707): the base address and the name of
+// the product, "https://odin.example/bifrost". It reports false for every other word.
+func AudienceOf(resource, base string) (string, bool) {
+	for _, name := range audiences {
+		if resource == strings.TrimRight(base, "/")+"/"+name {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// ClientAudiences are the audiences that a client may ask a token for. Only the two first-party pages have any: a
+// product takes such a token only from a person in one of them.
+func ClientAudiences(client string) []string {
+	if client == ClientConsole || client == ClientPortal {
+		return slices.Clone(audiences)
+	}
+	return nil
+}
+
 // FirstPartyAddresses are the addresses of the first-party pages. They come from the base address and are not
 // kept in the rows.
 func FirstPartyAddresses(client, base string) (redirects, logouts []string) {

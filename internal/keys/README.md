@@ -64,6 +64,15 @@ A service that keeps a record of who did something knows a key by its id. With a
 - Heimdall keeps the row of a revoked key, so its name is still answered. An id that never was a key answers `404`.
 - The name is in no token, no published record, no log line and no event.
 
+## The scopes of Bifröst
+
+`bifrost.call` and `bifrost.catalogue.read` are scopes of a product: a key of the installation can hold them, an application can be allowed them, and the token of an application that holds one tells the groups of the person.
+
+- An owner, an administrator and a developer give them to a key.
+- A user's own key cannot hold them.
+- The permissions of Bifröst (`bifrost.connections.own`, `bifrost.catalogue.write` and the others) are of a signed-in person. No key and no application holds one.
+- **A deployment can now declare 10 scopes for applications in its file, not 12.** A token holds at most 20 scopes, and these two took two of the places.
+
 ## Keys of programs that start work
 
 A program of the organisation, such as a build, has an installation key. Four scopes are for it. Only an owner or an administrator gives one, and a user's own key cannot hold any of them.

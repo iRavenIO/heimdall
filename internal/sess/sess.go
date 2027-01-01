@@ -143,6 +143,8 @@ type session struct {
 	Kept int64 `json:"kept,omitempty"`
 	// ByMark is as in New.
 	ByMark bool `json:"by_mark,omitempty"`
+	// audience is the one product that an access token is made for. It is of one token and never kept.
+	audience string
 }
 
 type refresh struct {
@@ -568,6 +570,14 @@ type Browser struct {
 	ExpiresAt int64    `json:"expires_at"`       // milliseconds
 }
 
+// ProvenAt is when the person of this sign-in last proved who they are, and the zero time when that is not known.
+func (b Browser) ProvenAt() time.Time {
+	if at := provenAt(b.AMR, b.AuthTime, b.Proven); at != 0 {
+		return time.UnixMilli(at)
+	}
+	return time.Time{}
+}
+
 // Browser reads the sign-in that a cookie names. There is none when the user is not active, or their sessions
 // were ended since they signed in.
 func (m *Manager) Browser(ctx context.Context, cookie string) (Browser, bool, error) {
@@ -621,6 +631,16 @@ func (m *Manager) EndBrowser(ctx context.Context, cookie string) error {
 // invalid_grant. Everything that can fail for want of a store is done before the token is taken, so that
 // such a failure does not cost the client its session.
 func (m *Manager) Renew(ctx context.Context, token, client string, asked ...string) (Tokens, error) {
+	return m.RenewFor(ctx, token, client, "", asked...)
+}
+
+// AudienceLife is the life of an access token that was made for one product alone.
+const AudienceLife = 5 * time.Minute
+
+// RenewFor is Renew with an access token for one audience alone, when one is named: that product takes the token and
+// no other does. The refresh token is replaced as in every renewal. The caller has made sure that the client may ask for
+// the audience.
+func (m *Manager) RenewFor(ctx context.Context, token, client, audience string, asked ...string) (Tokens, error) {
 	refused := errs.New("invalid_grant")
 	old := hash(token)
 	var r refresh
@@ -673,6 +693,11 @@ func (m *Manager) Renew(ctx context.Context, token, client string, asked ...stri
 	if len(asked) > 0 {
 		of.Scopes = asked
 	}
+	of.audience = audience
+	life := m.accessLife()
+	if audience != "" {
+		life = AudienceLife
+	}
 	access, err := m.sign(ctx, r.Session, of, account, marked)
 	if err != nil {
 		return Tokens{}, err
@@ -708,7 +733,7 @@ func (m *Manager) Renew(ctx context.Context, token, client string, asked ...stri
 	if err := m.stillLive(ctx, r.Session, s, hash(next)); err != nil {
 		return Tokens{}, err
 	}
-	return Tokens{Session: r.Session, Access: access, Refresh: next, ExpiresIn: int64(m.accessLife() / time.Second), Scopes: of.Scopes}, nil
+	return Tokens{Session: r.Session, Access: access, Refresh: next, ExpiresIn: int64(life / time.Second), Scopes: of.Scopes}, nil
 }
 
 // reused answers a token that is not, or no longer, a refresh token. One that was used before means it was
@@ -890,6 +915,10 @@ func (m *Manager) sign(ctx context.Context, id string, s session, account domain
 		"iss": strings.TrimRight(m.BaseURL, "/") + "/heimdall", "sub": s.User, "tid": m.Tenant,
 		"aud": []string{"odin", s.Client}, "sid": id, "cid": s.Client,
 		"iat": now.Unix(), "exp": now.Add(m.accessLife()).Unix(), "amr": s.AMR,
+	}
+	if s.audience != "" {
+		// For one product alone: no other audience beside it, and a short life.
+		claims["aud"], claims["exp"] = []string{s.audience}, now.Add(AudienceLife).Unix()
 	}
 	// Only the platform's own pages act as the user. Another application's token names what the user allowed it,
 	// and has no role; groups and attributes go with a scope of a product, whose ceilings hang on them.

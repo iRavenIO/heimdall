@@ -166,12 +166,12 @@ func TestApplicationTokenClaims(t *testing.T) {
 	application(w.granted(owner, tool, "openid").Access, "openid", false)
 }
 
-// A token with a scope of Forseti or Brokkr says the groups, also that there are none.
+// A token with a scope of Forseti, Brokkr or Bifröst says the groups, also that there are none.
 func TestApplicationTokenSaysGroups(t *testing.T) {
 	w := accounts(t)
 	owner := w.person("owner")
 	at := w.signIn(owner)
-	client := w.application(at, wiki+`,"scopes":["openid","forseti.effective","brokkr.index"]}`)
+	client := w.application(at, wiki+`,"scopes":["openid","forseti.effective","brokkr.index","bifrost.call","bifrost.catalogue.read"]}`)
 	person := w.account()
 	groups := func(scopes ...string) (any, bool) {
 		v, told := claimsOf(t, w.granted(person.id, client, scopes...).Access)["groups"]
@@ -179,7 +179,7 @@ func TestApplicationTokenSaysGroups(t *testing.T) {
 	}
 	_, told := groups("openid")
 	require.False(t, told)
-	for _, scope := range []string{"forseti.effective", "brokkr.index"} {
+	for _, scope := range []string{"forseti.effective", "brokkr.index", "bifrost.call", "bifrost.catalogue.read"} {
 		none, told := groups("openid", scope)
 		require.True(t, told, scope)
 		require.Equal(t, []any{}, none, scope)
@@ -190,7 +190,7 @@ func TestApplicationTokenSaysGroups(t *testing.T) {
 	require.Equal(t, 200, got.status, got.raw)
 	_, told = groups("openid")
 	require.False(t, told)
-	for _, scope := range []string{"forseti.effective", "brokkr.index"} {
+	for _, scope := range []string{"forseti.effective", "brokkr.index", "bifrost.call", "bifrost.catalogue.read"} {
 		one, _ := groups("openid", scope)
 		require.Equal(t, []any{group}, one, scope)
 	}
