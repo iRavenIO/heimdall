@@ -147,6 +147,7 @@ func TestTOTPOff_AskedWaitsADayAndIsDone(t *testing.T) {
 // Without a mail server the answer says that the person was not told.
 func TestTOTPOff_WithoutMailTheAnswerSaysSo(t *testing.T) {
 	w := newWorld(t)
+	w.set.mail.Store("")
 	lost := w.person("")
 	w.coded(lost)
 	got := w.askOff(w.signIn(w.person("admin")), lost)
