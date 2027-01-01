@@ -18,6 +18,7 @@ Makes, renews and revokes sessions, their access and refresh tokens, and a brows
 
 - No token is kept. The cache knows a refresh token and a cookie only by its hash.
 - Every reason to refuse a renewal is the one error `invalid_grant`.
+- A role with an end, and a grant to one member, are in the token only while they hold. The token ends with the first of them, so that none of them is used after its end.
 - What can fail for want of a store is read before the old token is taken.
 - A renewal that has begun is finished when the caller leaves.
 - Taking the old token is the one atomic step: of two renewals, one wins.

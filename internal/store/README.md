@@ -8,7 +8,7 @@ Every rqlite statement of Heimdall.
 | `account.go` | a user's own account, and deletion |
 | `provider.go` | outside providers and users' identities at them |
 | `signin.go` | users, passwords, invitations used, providers |
-| `member.go` | members, the owner, invitations |
+| `member.go` | members, the owner, invitations, the end of an auditor's role and the grants to one auditor |
 | `key.go` | installation keys |
 | `keyclient.go` | the key clients, which keys belong to |
 | `signer.go` | signing keys (table `heimdall_signer`): the sealed secret, the owner, the end |

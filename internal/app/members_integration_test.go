@@ -124,6 +124,7 @@ type world struct {
 	auth     *auth.Handlers
 	keys     *keys.Handlers
 	signers  *signers.Handlers
+	members  *members.Handlers
 	verifier *credential.Verifier
 	routes   []authz.Route
 	// every is the routes of all three services.
@@ -186,10 +187,11 @@ func newWorld(t *testing.T) *world {
 		Settings: w.set, Sealer: memstore.Sealer{}, Clock: clk, Sessions: w.sessions}
 	w.signers.Register(k)
 	w.auth.Register(a)
-	(&members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
+	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,
-		Ways: func() store.Ways { return auth.Ways(effective) }}).Register(m)
+		Ways: func() store.Ways { return auth.Ways(effective) }}
+	w.members.Register(m)
 	w.routes = m.Routes()
 	w.every = slices.Concat(a.Routes(), m.Routes(), k.Routes())
 	handler.Store(http.Handler(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
