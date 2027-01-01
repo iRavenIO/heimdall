@@ -58,6 +58,9 @@ var algorithms = []string{"RS256", "RS384", "RS512", "ES256", "ES384", "ES512", 
 // Provider is what the flow needs of a provider's record. Secret is the opened client secret.
 type Provider struct {
 	Kind, Issuer, ClientID, Secret, Scopes string
+	// GroupsClaim names the claim of the identity token that carries the groups of the person. Only the kind OIDC
+	// reads it, and only when it is not empty.
+	GroupsClaim string
 }
 
 // Person is who a provider says has signed in. Verified is true only when the provider vouches for Email.
@@ -66,6 +69,38 @@ type Person struct {
 	Verified             bool
 	// AuthTime is when the provider says it asked the person, in milliseconds. 0 when it does not say.
 	AuthTime int64
+	// Groups are the groups the provider names for the person, each once. GroupsKnown is false, and Groups empty,
+	// when the provider was not asked for them or its claim says nothing that can be used.
+	Groups      []string
+	GroupsKnown bool
+}
+
+// MostGroups is how many groups a claim may name. One that names more says nothing.
+const MostGroups = 200
+
+// groupsOf reads the claim of the groups: a list of strings, or one string. Empty names are dropped and equal names
+// counted once. A claim that is missing, has another form, or names more than MostGroups says nothing.
+func groupsOf(all map[string]json.RawMessage, claim string) ([]string, bool) {
+	raw, found := all[claim]
+	if !found || string(raw) == "null" {
+		return nil, false
+	}
+	var names []string
+	if one := ""; json.Unmarshal(raw, &one) == nil {
+		names = []string{one}
+	} else if json.Unmarshal(raw, &names) != nil {
+		return nil, false
+	}
+	out := []string{}
+	for _, n := range names {
+		if n != "" && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	if len(out) > MostGroups {
+		return nil, false
+	}
+	return out, true
 }
 
 // ahead is how far the clock of a provider may be before ours.
@@ -365,6 +400,13 @@ func (f *Flow) identify(ctx context.Context, p Provider, d *discovered, raw, non
 		out.Verified = c.Verified == true || c.Verified == "true"
 	default:
 		out.Verified = c.Verified == true
+	}
+	if p.Kind == OIDC && p.GroupsClaim != "" {
+		// A claim that cannot be read changes nothing, and the sign-in goes on.
+		var all map[string]json.RawMessage
+		if token.Claims(&all) == nil {
+			out.Groups, out.GroupsKnown = groupsOf(all, p.GroupsClaim)
+		}
 	}
 	return out, nil
 }

@@ -162,10 +162,10 @@ func TestStrands_WithoutAnyOtherWay(t *testing.T) {
 	only := w.provider(admin, google)
 	ctx := context.Background()
 	// Every other way off: the last provider that is on stays.
-	removed, err := w.store.DeleteProvider(ctx, only, store.Ways{})
+	removed, _, err := w.store.DeleteProvider(ctx, only, store.Ways{})
 	require.NoError(t, err)
 	require.False(t, removed)
-	removed, err = w.store.DeleteProvider(ctx, only, store.Ways{Password: true})
+	removed, _, err = w.store.DeleteProvider(ctx, only, store.Ways{Password: true})
 	require.NoError(t, err)
 	require.True(t, removed)
 }

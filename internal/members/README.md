@@ -34,6 +34,8 @@ The service `members`: the roles of the panel's members, the transfer of the own
 - Without `odin.resource.mail.host` no invitation is made.
 - A provider's secret is sealed and never answered. Its kind and issuer never change.
 - A provider that is somebody's last way to sign in is neither disabled nor deleted.
+- Only a provider of the kind `oidc` takes `groups_claim` and `groups` (its table, at most 500 names, each group there). A change that names `groups` replaces the table; one that does not leaves it.
+- A deleted provider takes its table and the memberships that came from it, and the records of those users are brought up to date. A deleted group goes out of every table.
 - The routes of users and groups take a key with the permission. Only the owner changes the owner. Nobody suspends or deletes themself.
 - An attribute that only a person may write (`domain.ByPerson`) is refused to every key with `forbidden`, reason `attribute_by_person`, also when an account is made or the attribute is left out. For a manager `heimdall.users.write` is not enough: the right for this attribute is needed.
 - A suspended user has no mail record and no key record.

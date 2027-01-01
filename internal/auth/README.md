@@ -51,6 +51,7 @@ The service `auth`: sign-in, registration, password reset, the first owner and O
 - What would let a stolen token keep or take an account, or lock its person out, asks for the password or a recent sign-in.
 - A deletion ends the sessions last, so that it can be asked again. Every step is safe to repeat.
 - A sign-in by a provider is finished only in the browser that began it, and its `state` is used once.
+- The groups that a provider names are set (`SyncGroups`) after the user is known and before the sign-in passes, and only when the claim could be read. A change is followed by `account.Steps.GroupsChanged`, as a change by hand is.
 - The provider and its subject say who a person is. An address joins an account only when the provider vouches for it.
 - A way to sign in is added or removed only after a sign-in under 10 minutes old, or with a time-based code, and the person is mailed.
 - An address proved for the first time by email code, reset link or a late registration link loses what was put on it. The address is marked verified last.

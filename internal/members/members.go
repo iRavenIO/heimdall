@@ -40,6 +40,9 @@ type userBody struct {
 	Version      int64           `json:"version"`
 	// SignIn is in the answers about one user, not in lists.
 	SignIn *store.SignInWays `json:"sign_in,omitempty"`
+	// GroupsFrom names, for each group that came from a provider's claim, that provider. A group given by hand is
+	// not in it. In the answers about one user, not in lists.
+	GroupsFrom map[string]string `json:"groups_from,omitempty"`
 }
 
 type memberBody struct {

@@ -332,7 +332,7 @@ func (s Store) RenameGroup(ctx context.Context, a Actor, id, name string, now ti
 	return err
 }
 
-// DeleteGroup removes a group and its memberships, and returns who was in it.
+// DeleteGroup removes a group, its memberships and its rows in the tables of the providers, and returns who was in it.
 func (s Store) DeleteGroup(ctx context.Context, a Actor, id string) ([]string, error) {
 	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{SQL: `SELECT user_id FROM heimdall_group_member WHERE group_id = ?`,
 		Args: []any{id}})
@@ -350,6 +350,7 @@ func (s Store) DeleteGroup(ctx context.Context, a Actor, id string) ([]string, e
 	cond := ` AND (? = '' OR ` + mayManage + `)`
 	_, err = s.DB.Exec(ctx,
 		rq.Stmt{SQL: `DELETE FROM heimdall_group_member WHERE group_id = ?` + cond, Args: []any{id, a.Person, a.Person}},
+		rq.Stmt{SQL: `DELETE FROM heimdall_provider_group WHERE group_id = ?` + cond, Args: []any{id, a.Person, a.Person}},
 		rq.Stmt{SQL: `DELETE FROM heimdall_group WHERE id = ?` + cond, Args: []any{id, a.Person, a.Person}})
 	return members, err
 }

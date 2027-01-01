@@ -107,6 +107,16 @@ type ProviderRecord struct {
 	AllowedDomains                                         []string
 	JoinVerified, Enabled                                  bool
 	Version                                                int64
+	// GroupsClaim names the claim that carries the groups of a person, and is empty when none does. Groups is the
+	// table of the provider; a write with nil leaves the table as it is.
+	GroupsClaim string
+	Groups      []ProviderGroup
+}
+
+// ProviderGroup says that a group by its name at the provider is this group of Heimdall.
+type ProviderGroup struct {
+	Outside string `json:"outside"`
+	Group   string `json:"group"`
 }
 
 // Identity is a user's identity at a provider.

@@ -207,6 +207,9 @@ func (h *Handlers) answerUser(w http.ResponseWriter, ctx context.Context, status
 	}
 	out := userOf(m)
 	out.SignIn = &ways
+	if out.GroupsFrom, err = h.Store.GroupSources(ctx, m.User.ID); err != nil {
+		return err
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	return httpx.JSON(w, status, out)
 }

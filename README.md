@@ -63,6 +63,19 @@ An auditor is somebody from outside who reads for a time. `PUT /heimdall/v1/memb
 - A grant or a role that is taken back, or whose end is moved earlier, ends the sessions of the auditor.
 - An auditor makes no key of the installation, and an invitation cannot carry the role.
 
+## Groups from the directory of the organisation
+
+An organisation keeps who belongs to which team in its own directory. A provider of the kind `oidc` can carry that to Heimdall, so that no second list is kept by hand.
+
+- An administrator names the claim of the identity token that holds the groups (`groups_claim`, often `groups`), and adds to `scopes` the scope that makes the provider send it. Off until the claim is named. Heimdall asks the provider for nothing beyond the token.
+- The table of the provider (`groups`) says which outside group is which group of Heimdall. A name that the table does not hold gives nothing. A claim never makes a group and never gives a role.
+- At each sign-in through the provider, the groups that came from it are set anew: what the claim no longer names goes, what it names and the table knows comes. The token of that sign-in has them already.
+- A group given by hand stays, and a sign-in never changes it. When an administrator names the groups of a user (`PATCH /heimdall/v1/users/{id}` with `groups`), those are by hand from then on.
+- `GET /heimdall/v1/users/{id}` answers `groups_from`: for each group that came from a provider, the id of that provider.
+- A person who signs in another way keeps the groups from their last sign-in through the provider, until an administrator takes them away.
+- A claim that is missing, is no list of names, or names more than 200 groups changes nothing, and the sign-in still works.
+- A provider that is deleted takes its table and the memberships that came from it along. A group that is deleted goes out of every table.
+
 ## A lost time-based code
 
 A person who lost the device of their time-based code, and the recovery codes, cannot sign in. Nobody takes the code off at once.
