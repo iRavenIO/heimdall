@@ -54,6 +54,17 @@ A key that acts for no person can belong to a key client: a schedule, a service 
 | `odin.heimdall.key_client.removed` | `client`, `by`; it can come twice |
 | `odin.heimdall.key.created`, `.revoked` | `key`, `by`, and `client` when there is one |
 
+
+## Keys of programs that start work
+
+A program of the organisation, such as a build, has an installation key. Four scopes are for it. Only an owner or an administrator gives one, and a user's own key cannot hold any of them.
+
+- `dagr.schedule.read` reads the schedules of Dagr. `dagr.schedule.run` starts a schedule that names the key, and gives no other permission of Dagr.
+- **No key and no other application holds a permission of Dagr that writes.** Making, changing and confirming a schedule are a person's own acts. A key with `dagr.schedule.write`, `dagr.stop` or `dagr.setup` cannot be made, and the file of the deployment cannot declare one.
+- `sleipnir.run` lets the key make runs of its own key client, read their state and stop them. It reads no content of a run. `huginn.ceiling.run` lets it set the ceiling of one run at Huginn.
+- Neither gives `act_for_user`: such a key acts for no person. Reading every run, `sleipnir.run.read_all`, is a permission of an owner and an administrator, and no key holds it.
+- Sleipnir, Huginn and Dagr decide what a scope opens. Heimdall only says who may make a key with it.
+
 ## Test
 
 ```sh
