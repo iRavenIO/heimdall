@@ -7,7 +7,7 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/iRavenIO/odin v0.0.0-20270101185247-618b4284295a
+	github.com/iRavenIO/odin v0.0.0-20270101205027-1a399b8d28ef
 	github.com/nats-io/nats.go v1.56.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
