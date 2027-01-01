@@ -10,6 +10,7 @@ Heimdall is the part of Odin that knows who somebody is. Odin is a self-hosted p
 - OpenID Connect for your own applications, with a page of consent for scopes.
 - Sign-in with an application's own screens, for a client that the installation allows it.
 - Members of the installation with roles, invitations, users, groups and attributes.
+- [Signing keys](docs/signing-keys.md): a secret that a person signs with and never sends, which one named service can read.
 - Keys for programs: of the installation, and of a user. A key of the installation can belong to a named [key client](internal/keys/README.md#key-clients) that outlives it.
 
 There are no routes for devices. No real outside provider was called by a test: the tests use a provider of their own ([`internal/sso`](internal/sso/README.md) says what was read and what was not proven).
@@ -82,6 +83,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.identity.joined` | the first sign-in with a provider joins an account that was there, by its verified address | `user`, `provider`, and `role`, empty for one who is no member |
 | `odin.heimdall.group.deleted` | a group is removed | `group` |
 | `odin.heimdall.key.created`, `.revoked` | a key is made or revoked | `key`, `by`, and `client` when it has one |
+| `odin.heimdall.signing_key.created`, `.ended` | a [signing key](docs/signing-keys.md) is made or ended | `key`, `by` |
 | `odin.heimdall.key_client.created`, `.removed` | a [key client](internal/keys/README.md#key-clients) is made or removed | `client`, `by` |
 | `odin.heimdall.config.changed` | a provider or an application changes | `kind`, `id`; `by`, unless the file of the deployment did it; `scopes` and `own_app` when they change |
 | `odin.heimdall.token.attrs_dropped` | a token is too long for the attributes | `user` |
@@ -105,6 +107,7 @@ make itest
 | [`cmd/`](cmd/README.md) | The program `heimdall` |
 | [`internal/`](internal/README.md) | All the code, with one README for each package |
 | [`migrations/`](migrations/README.md) | The files that make the tables |
+| [`docs/`](docs/signing-keys.md) | Signing keys: what they are and how a service uses them |
 | [`scripts/`](scripts/README.md) | The check of a release's number |
 
 Files: `settings.go` holds Heimdall's own settings and carries the migrations; `openapi.yaml` describes every route; `forms.txt` lists the forms of what other products read; `Makefile` holds the commands; `Dockerfile` makes the container.

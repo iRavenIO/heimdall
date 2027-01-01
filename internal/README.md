@@ -8,6 +8,7 @@ All Go code of Heimdall except the program and the settings. Go lets no other mo
 | [`auth`](auth/README.md) | the routes of the service `auth`: sign-in, registration, OpenID Connect |
 | [`members`](members/README.md) | the routes of the service `members`: roles and invitations |
 | [`keys`](keys/README.md) | the routes and upkeep of the service `keys` |
+| [`signers`](signers/README.md) | signing keys: their routes and upkeep, in the service `keys` |
 | [`sess`](sess/README.md) | sessions and their tokens |
 | [`txn`](txn/README.md) | the sign-in transaction, codes and mailed links |
 | [`token`](token/README.md) | signing keys |

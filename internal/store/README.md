@@ -11,6 +11,7 @@ Every rqlite statement of Heimdall.
 | `member.go` | members, the owner, invitations |
 | `key.go` | installation keys |
 | `keyclient.go` | the key clients, which keys belong to |
+| `signer.go` | signing keys (table `heimdall_signer`): the sealed secret, the owner, the end |
 | `records.go` | what is published of the active users |
 | `consent.go` | what a user allowed an application |
 | `factor.go` | passkeys, the time-based code, the invitation of an address |
