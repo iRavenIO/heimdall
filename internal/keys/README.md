@@ -54,6 +54,35 @@ A key that acts for no person can belong to a key client: a schedule, a service 
 | `odin.heimdall.key_client.removed` | `client`, `by`; it can come twice |
 | `odin.heimdall.key.created`, `.revoked` | `key`, `by`, and `client` when there is one |
 
+
+## The name of a key, for a service
+
+A service that keeps a record of who did something knows a key by its id. With a key of its own that holds `heimdall.keys.name.read` it reads the name: `GET /heimdall/v1/keys/{id}/name` answers `{"id","name"}` and nothing else.
+
+- Only an owner or an administrator gives the scope. A user's own key cannot hold it, and no role holds it: a person reads a key with `heimdall.keys.read`.
+- The scope opens no other route of the keys.
+- Heimdall keeps the row of a revoked key, so its name is still answered. An id that never was a key answers `404`.
+- The name is in no token, no published record, no log line and no event.
+
+## The scopes of Bifröst
+
+`bifrost.call` and `bifrost.catalogue.read` are scopes of a product: a key of the installation can hold them, an application can be allowed them, and the token of an application that holds one tells the groups of the person.
+
+- An owner, an administrator and a developer give them to a key.
+- A user's own key cannot hold them.
+- The permissions of Bifröst (`bifrost.connections.own`, `bifrost.catalogue.write` and the others) are of a signed-in person. No key and no application holds one.
+- **A deployment can now declare 10 scopes for applications in its file, not 12.** A token holds at most 20 scopes, and these two took two of the places.
+
+## Keys of programs that start work
+
+A program of the organisation, such as a build, has an installation key. Four scopes are for it. Only an owner or an administrator gives one, and a user's own key cannot hold any of them.
+
+- `dagr.schedule.read` reads the schedules of Dagr. `dagr.schedule.run` starts a schedule that names the key, and gives no other permission of Dagr.
+- **No key and no other application holds a permission of Dagr that writes.** Making, changing and confirming a schedule are a person's own acts. A key with `dagr.schedule.write`, `dagr.stop` or `dagr.setup` cannot be made, and the file of the deployment cannot declare one.
+- `sleipnir.run` lets the key make runs of its own key client, read their state and stop them. It reads no content of a run. `huginn.ceiling.run` lets it set the ceiling of one run at Huginn.
+- Neither gives `act_for_user`: such a key acts for no person. Reading every run, `sleipnir.run.read_all`, is a permission of an owner and an administrator, and no key holds it.
+- Sleipnir, Huginn and Dagr decide what a scope opens. Heimdall only says who may make a key with it.
+
 ## Test
 
 ```sh

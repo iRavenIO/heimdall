@@ -36,9 +36,14 @@ func TestSettings_MatchSpec(t *testing.T) {
 	// Whoever writes these two says what other people may do.
 	want["heimdall.manager.rights"] = settings.Def{Name: "heimdall.manager.rights", Type: "list", Default: []string{},
 		Format: "manager_right", MaxItems: 20, WriteRole: "owner"}
-	four := []string{"admin", "developer", "reader", "manager"}
+	four := []string{"admin", "developer", "reader", "manager", "auditor"}
 	want["heimdall.members.roles"] = settings.Def{Name: "heimdall.members.roles", Type: "list", Default: four, Allowed: four,
 		WriteRole: "owner"}
+
+	// Whoever writes it says which service can read the secrets of signing keys.
+	want["heimdall.signing.uses"] = settings.Def{Name: "heimdall.signing.uses", Type: "list", MaxItems: 50, WriteRole: "owner",
+		Default: []string{`{"service":"muninn","use":"s3","id_form":"ODSK[0-9A-Z]{16}","secret_bytes":30,"max_days":365,` +
+			`"text":"Signs the requests of S3 tools to the files of Muninn."}`}}
 
 	// What Heimdall needs of Odin: mail, and the network's switch. Their fields come with the settings.
 	for _, d := range append(settings.Resource("mail"), settings.Resource("network")...) {

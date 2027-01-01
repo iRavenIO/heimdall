@@ -14,25 +14,37 @@ import (
 //
 // act_for_user is no permission of a role. A key that holds it acts as any user, so only an owner or an admin
 // gives it.
+//
+// Of Dagr a key reads schedules (dagr.schedule.read) and starts one that names it (dagr.schedule.run). Making,
+// changing and confirming a schedule are a person's own acts: no key and no application holds a permission of Dagr
+// that writes. sleipnir.run and huginn.ceiling.run are for a program that starts runs which belong to no person: the
+// key acts for nobody, and reads no content of a run.
 var keyScopes = func() map[string][]string {
 	all := []string{RoleOwner, RoleAdmin, "developer"}
 	top := []string{RoleOwner, RoleAdmin}
 	m := map[string][]string{}
 	for _, s := range []string{"heimdall.users.create", "heimdall.users.write", "heimdall.users.delete",
-		"heimdall.groups.write", actForUser, "vor.content.read", "vor.export",
-		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope, RunIssue, "huginn.ceiling.run"} {
+		"heimdall.groups.write", KeyNameScope, actForUser, "vor.content.read", "vor.export",
+		"vor.identity.read", "vor.holds.write", "vor.reviews.write",
+		"gleipnir.run.create", "gleipnir.run.read", "gleipnir.run.control", offerScope, RunIssue,
+		"dagr.schedule.read", "dagr.schedule.run", "sleipnir.run", "huginn.ceiling.run"} {
 		m[s] = top
 	}
 	for _, s := range []string{"heimdall.users.read", "odin.events.read",
 		"huginn.call", "huginn.route.override", "huginn.route.any_model", "huginn.usage.read", "huginn.jobs.read", "huginn.jobs.write",
 		"saga.ingest", "saga.prompts.read", "saga.traces.read", "saga.content.read",
 		"muninn.user", "muninn.shared.read", "muninn.shared.write",
-		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.send",
-		"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read"} {
+		"vor.senders.read", "vor.records.read", "vor.ledger.read", "vor.evidence.read", "vor.send",
+		"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read",
+		"bifrost.call", "bifrost.catalogue.read"} {
 		m[s] = all
 	}
 	return m
 }()
+
+// KeyNameScope lets a key of a service read the name of a key, and nothing else of it: a record of who did something
+// then shows more than an id. It is no permission of a role: a person reads a key with heimdall.keys.read.
+const KeyNameScope = "heimdall.keys.name.read"
 
 // offerScope lets a key offer a version at Brokkr for a user. A second person checks each offer, and that may be neither the
 // user nor who made the key. So a key without a user cannot hold it, and a user's own key only where the user may publish.
@@ -112,6 +124,10 @@ func KeyScopes() []ScopeInfo {
 // application.
 var productScopes = []string{"huginn.call", "muninn.user", "forseti.effective", "brokkr.index"}
 
+// appScopes are scopes of a product that a key of the installation and another application may hold, and no key of a
+// user's own: a call at an outside service with a person's account is not left to a key that the person made alone.
+var appScopes = []string{"bifrost.call", "bifrost.catalogue.read"}
+
 // DefaultKeyScopes are what a user's own key holds when it is made without a list. A scope that opens a user's own
 // data is given only to a key that asks for it by name.
 func DefaultKeyScopes() []string { return []string{"huginn.call"} }
@@ -124,7 +140,7 @@ func UserKeyScopes() []string {
 }
 
 // ProductScopes are the scopes of a client that open a route of a product.
-func ProductScopes() []string { return slices.Concat(productScopes, declaredClient()) }
+func ProductScopes() []string { return slices.Concat(productScopes, appScopes, declaredClient()) }
 
 // SignInScopes are the scopes of OpenID Connect, which every client may have unless its list says less.
 func SignInScopes() []string { return []string{"openid", "email", "profile", "offline_access"} }

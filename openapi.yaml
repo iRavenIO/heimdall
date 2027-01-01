@@ -43,6 +43,14 @@ paths:
                 scope:
                   type: string
                   description: With refresh_token. Less than was granted, for this access token only; more is invalid_scope.
+                resource:
+                  type: string
+                  description: >-
+                    With refresh_token, for the console and the portal (RFC 8707). The base address and the name of a
+                    product, now only "<base>/bifrost". The access token then has that product as its one audience and
+                    lives 5 minutes; its cid, sub and auth_time are those of the session. Every other product refuses
+                    it. Another value, another client or another grant is invalid_target, and the refresh token is left
+                    as it was.
                 code:
                   type: string
                 redirect_uri:
@@ -137,6 +145,13 @@ paths:
         - { name: state, in: query, schema: { type: string } }
         - { name: nonce, in: query, schema: { type: string } }
         - { name: prompt, in: query, schema: { type: string } }
+        - name: max_age
+          in: query
+          description: >-
+            Seconds, as OpenID Connect describes it. When the person's sign-in in this browser is older, or its time is
+            not known, they sign in again before a code is given; with prompt=none the client gets login_required.
+            A value that is no whole number of at most nine digits is invalid_request.
+          schema: { type: integer, minimum: 0 }
         - { name: login_hint, in: query, schema: { type: string } }
         - name: provider
           in: query
@@ -585,7 +600,7 @@ paths:
           description: A page of members.
           content:
             application/json:
-              schema: { type: object, properties: { members: { type: array, items: { type: object, properties: { user: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }, role: { type: string }, added_by: { type: string }, added_at: { type: string } } } }, next_cursor: { type: [string, "null"] } } }
+              schema: { type: object, properties: { members: { type: array, items: { type: object, properties: { user: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }, role: { type: string }, added_by: { type: string }, added_at: { type: string }, expires_at: { type: [string, "null"] }, grants: { type: array, items: { $ref: "#/components/schemas/Grant" } } } } }, next_cursor: { type: [string, "null"] } } }
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -622,7 +637,7 @@ paths:
   /heimdall/v1/members/{id}:
     put:
       operationId: putMember
-      summary: Give a user a role or change it. Never the role owner. A lowered role ends the sessions.
+      summary: Give a user a role or change it. Never the role owner. A lowered role ends the sessions. An auditor has an end, after which the role gives nothing.
       security: [{ bearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -630,13 +645,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [role], properties: { role: { type: string, enum: [admin, developer, reader, manager] }, revoke_keys: { type: array, items: { type: string } } } }
+            schema: { type: object, additionalProperties: false, required: [role], properties: { role: { type: string, enum: [admin, developer, reader, manager, auditor] }, expires_at: { type: string, format: date-time, description: "The end of an auditor's role: after now and at most 366 days ahead. Needed for an auditor, and refused for every other role." }, revoke_keys: { type: array, items: { type: string } } } }
       responses:
         "200":
           description: The member.
           content:
             application/json:
-              schema: { type: object, properties: { user: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }, role: { type: string }, added_by: { type: string }, added_at: { type: string } } }
+              schema: { type: object, properties: { user: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }, role: { type: string }, added_by: { type: string }, added_at: { type: string }, expires_at: { type: [string, "null"] }, grants: { type: array, items: { $ref: "#/components/schemas/Grant" } } } }
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -668,6 +683,63 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/members/{id}/grants/{permission}:
+    put:
+      operationId: putMemberGrant
+      summary: The owner, after a sign-in less than 10 minutes old, lets one auditor hold a permission until an end. The end is never after the end of the role. The auditor holds it from their next token on.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: permission, in: path, required: true, schema: { type: string, enum: [vor.content.read, vor.identity.read] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [expires_at], properties: { expires_at: { type: string, format: date-time } } }
+      responses:
+        "200":
+          description: The member, with the grant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberWithGrants" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeMemberGrant
+      summary: The owner takes a grant back. It ends the sessions of the auditor. Safe to repeat.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: permission, in: path, required: true, schema: { type: string, enum: [vor.content.read, vor.identity.read] } }
+      responses:
+        "204":
+          description: The auditor does not hold the permission.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
@@ -825,6 +897,124 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-uses:
+    get:
+      operationId: listSigningUses
+      summary: What the services take signing keys for, as the setting heimdall.signing.uses says it. A signed-in person.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: The uses. An entry of the setting that is wrong is left out.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [uses], properties: { uses: { type: array, items: { $ref: "#/components/schemas/SigningUse" } } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-keys:
+    get:
+      operationId: listSigningKeys
+      summary: The caller's own signing keys, the newest first, revoked or not. With owner=all an owner or an administrator sees those of everybody. No secret is given.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: owner, in: query, schema: { type: string, enum: [all] } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: A page of signing keys.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [signing_keys, next_cursor], properties: { signing_keys: { type: array, items: { $ref: "#/components/schemas/SigningKey" } }, next_cursor: { type: [string, "null"] } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createSigningKey
+      summary: Make a signing key of the caller's own. A signed-in person who proved who they are in the last 10 minutes; no key and no other application.
+      description: >-
+        A signing key is a secret that its owner signs with and never sends. The secret is sealed for the one service
+        of the use, which alone can read it, and is in this answer and nowhere else. A signing key is no credential:
+        no route takes it as a bearer value. Never kept by a repeat.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [service, use, name, expires_at], properties: { service: { type: string }, use: { type: string }, name: { type: string, maxLength: 100 }, expires_at: { type: string, format: date-time, description: "After now, and within max_days of the use." } } }
+      responses:
+        "201":
+          description: The signing key, with its secret this once.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SigningKey"
+                  - { type: object, required: [secret], properties: { secret: { type: string } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/signing-keys/{id}:
+    get:
+      operationId: getSigningKey
+      summary: One signing key, revoked or not. Its secret is never given. The owner of the key, or an owner or an administrator of the installation.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The signing key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SigningKey" }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: endSigningKey
+      summary: End a signing key. Its record is gone from the cache when this answers. Safe to repeat. The owner of the key, or an owner or an administrator of the installation.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: The signing key is ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/key-scopes:
     get:
       operationId: listKeyScopes
@@ -875,6 +1065,29 @@ paths:
           description: It is removed, now or before.
         "400":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/keys/{id}/name:
+    get:
+      operationId: getKeyName
+      summary: The name of a key, revoked or not, and nothing else of it. For a key that holds heimdall.keys.name.read; no role holds that.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The id and the name.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1593,7 +1806,7 @@ paths:
           description: The account.
           content:
             application/json:
-              schema: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, role: { type: string }, rights: { type: array, description: "What a manager may do. Empty for every other role.", items: { type: string } }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }, attributes: { type: object, additionalProperties: {} }, has_password: { type: boolean }, has_totp: { type: boolean }, created_at: { type: string } } }
+              schema: { type: object, properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, role: { type: string }, rights: { type: array, description: "What a manager may do, and what the owner gave to this one auditor. Empty for every other role.", items: { type: string } }, role_expires_at: { type: [string, "null"], description: "The end of an auditor's role." }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }, attributes: { type: object, additionalProperties: {} }, has_password: { type: boolean }, has_totp: { type: boolean }, created_at: { type: string } } }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2533,6 +2746,10 @@ components:
     User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean } } } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
+    SigningUse: { type: object, additionalProperties: false, required: [service, use, max_days, text], properties: { service: { type: string, description: "The one service that can read the secrets of this use." }, use: { type: string }, max_days: { type: integer }, text: { type: string } } }
+    SigningKey: { type: object, required: [id, public_id, service, use, name, owner, owner_kind, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, public_id: { type: string, description: "What the caller sends with a signature. It is no secret." }, service: { type: string }, use: { type: string }, name: { type: string }, owner: { type: string }, owner_kind: { type: string, enum: [user, bot, client] }, expires_at: { type: string }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }
+    Grant: { type: object, additionalProperties: false, required: [permission, expires_at], properties: { permission: { type: string }, expires_at: { type: string } } }
+    MemberWithGrants: { type: object, required: [user, role, added_by, added_at, expires_at, grants], properties: { user: { type: object }, role: { type: string }, added_by: { type: string }, added_at: { type: string }, expires_at: { type: [string, "null"] }, grants: { type: array, items: { $ref: "#/components/schemas/Grant" } } } }
     KeyScope: { type: object, additionalProperties: false, required: [scope, roles, strong, source], properties: { scope: { type: string }, roles: { type: array, items: { type: string } }, strong: { type: boolean }, source: { type: string, enum: [code, file], description: "file: declared by the deployment" } } }
     KeyClient: { type: object, additionalProperties: false, required: [id, name, created_by, created_at, live_keys], properties: { id: { type: string }, name: { type: string }, created_by: { type: string }, created_at: { type: string }, live_keys: { type: integer } } }
     Key: { type: object, additionalProperties: false, required: [id, name, hint, owner_user, client, scopes, expires_at, created_by, created_at, revoked_at, last_used_on], properties: { id: { type: string }, name: { type: string }, hint: { type: string }, owner_user: { type: [string, "null"] }, client: { type: [string, "null"], description: "The key client the key belongs to. It is no client that signs people in." }, scopes: { type: array, items: { type: string } }, expires_at: { type: [string, "null"] }, created_by: { type: string }, created_at: { type: string }, revoked_at: { type: [string, "null"] }, last_used_on: { type: [string, "null"] } } }

@@ -5,8 +5,9 @@ The types and rules of Heimdall that touch neither a store nor HTTP.
 | File | What it does |
 |---|---|
 | `records.go` | the records that other packages pass around |
-| `roles.go`, `scopes.go` | the roles, their rank, and who may give a scope to a key |
+| `roles.go`, `scopes.go` | the roles, their rank, who may give a scope to a key, and what a role with an end and the grants beside it give at a moment (`Held`) |
 | `declared.go` | the scopes that the deployment declares |
+| `signing.go` | the setting `heimdall.signing.uses`: what an entry must be, and a new public id and secret of a use |
 | `email.go` | reads and normalises an address |
 | `attributes.go` | the attributes that a token and a user's record carry |
 | `password.go` | password rules and Argon2id hashing |

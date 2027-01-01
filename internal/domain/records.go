@@ -11,8 +11,12 @@ type SigningKey struct {
 
 // Account is what a session needs to know of a user.
 type Account struct {
-	Status     string
-	Role       string   // empty for a user who is no member
+	Status string
+	Role   string // empty for a user who is no member
+	// RoleEnds is when the role ends, in milliseconds. 0 is never. Grants are what this one member holds beside the role.
+	// Held says what both give at a moment.
+	RoleEnds   int64
+	Grants     []Grant
 	Groups     []string // ids
 	Attributes string   // a JSON object
 	// IdentitiesChanged is since when somebody else may be able to sign in: an identity of a provider was added or removed, the
@@ -42,6 +46,9 @@ type Client struct {
 	Scopes []string
 	// OwnApp says that the owner marked the client as the installation's own.
 	OwnApp bool
+	// Audiences are the products for which alone the client may ask a token. They come from the id and are not kept in
+	// the rows.
+	Audiences []string
 }
 
 // Allowed are the scopes the client may have.
@@ -113,7 +120,11 @@ type Group struct {
 
 // Profile is what a user's own record holds beside domain.User.
 type Profile struct {
-	Role, Attributes     string
+	Role, Attributes string
+	// RoleEnds is when the role ends, and zero when it has no end. Grants are the permissions this one member holds
+	// beside the role at this moment.
+	RoleEnds             time.Time
+	Grants               []string
 	Groups               []Group
 	CreatedAt            int64 // milliseconds
 	HasPassword, HasTOTP bool

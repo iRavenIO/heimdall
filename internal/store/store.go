@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/odin/pkg/clock"
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/rq"
 )
@@ -17,7 +18,44 @@ import (
 type Store struct {
 	DB     Database
 	Tenant string
+	// Clock says when a role with an end has ended. Without one the time of the machine counts.
+	Clock clock.Clock
 }
+
+func (s Store) now() time.Time {
+	if s.Clock != nil {
+		return s.Clock.Now()
+	}
+	return time.Now()
+}
+
+// held is the role while it has not ended. ends is in milliseconds, and 0 is never.
+func (s Store) held(role string, ends int64) string {
+	if ends != 0 && ends <= s.now().UnixMilli() {
+		return ""
+	}
+	return role
+}
+
+// grantsOf reads the JSON that grantsJSON selects.
+func grantsOf(text string) ([]domain.Grant, error) {
+	var rows []struct {
+		P string `json:"p"`
+		E int64  `json:"e"`
+	}
+	if err := json.Unmarshal([]byte(text), &rows); err != nil {
+		return nil, err
+	}
+	var out []domain.Grant
+	for _, r := range rows {
+		out = append(out, domain.Grant{Permission: r.P, Ends: r.E})
+	}
+	return out, nil
+}
+
+// grantsJSON selects the grants of the member m, by permission.
+const grantsJSON = `(SELECT json_group_array(json_object('p', permission, 'e', expires_at)) FROM
+	(SELECT permission, expires_at FROM heimdall_member_grant g WHERE g.user_id = m.user_id ORDER BY permission))`
 
 // SigningKeys returns the keys that are not retired or were retired after the given moment.
 func (s Store) SigningKeys(ctx context.Context, retiredAfter time.Time) ([]domain.SigningKey, error) {
@@ -120,15 +158,22 @@ func (s Store) Account(ctx context.Context, user string) (domain.Account, bool, 
 	var a domain.Account
 	rows, leader, err := s.lastingBy(ctx, rq.Stmt{
 		SQL: `SELECT u.status, COALESCE(m.role, ''), u.attributes, MAX(COALESCE(u.signin_changed_at, 0),
-			COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = u.id), 0)) FROM heimdall_user u
+			COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = u.id), 0)),
+			COALESCE(m.expires_at, 0), ` + grantsJSON + ` FROM heimdall_user u
 			LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE u.id = ?`,
 		Args: []any{user},
 	})
 	if err != nil || !rows.Next() {
 		return a, false, err
 	}
-	var changed int64
-	if err := rows.Scan(&a.Status, &a.Role, &a.Attributes, &changed); err != nil {
+	var (
+		changed int64
+		grants  string
+	)
+	if err := rows.Scan(&a.Status, &a.Role, &a.Attributes, &changed, &a.RoleEnds, &grants); err != nil {
+		return a, false, err
+	}
+	if a.Grants, err = grantsOf(grants); err != nil {
 		return a, false, err
 	}
 	if leader {

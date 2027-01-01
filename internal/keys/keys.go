@@ -138,6 +138,24 @@ func (h *Handlers) one(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusOK, body(k))
 }
 
+// name is GET /heimdall/v1/keys/{id}/name, for a service with a key of its own. It gives the id and the name of a key,
+// revoked or not, and nothing else. The name goes into no log line and no event.
+func (h *Handlers) name(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	if !ids.Valid(id, prefix) {
+		return errs.New("not_found")
+	}
+	k, _, found, err := h.Store.Key(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errs.New("not_found")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return httpx.JSON(w, http.StatusOK, map[string]string{"id": k.ID, "name": k.Name})
+}
+
 // nameOf trims the name a person gives and reports whether it may stand.
 func nameOf(s string) (string, bool) {
 	name := strings.TrimSpace(s)

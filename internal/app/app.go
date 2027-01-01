@@ -28,6 +28,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/runs"
 	"github.com/iRavenIO/heimdall/internal/sess"
+	"github.com/iRavenIO/heimdall/internal/signers"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/throttle"
@@ -295,6 +296,13 @@ func (p *program) keys() *keys.Handlers {
 		Settings: p.settings, Clock: clock.System{}, Sessions: &sess.Manager{Cache: p.cache, Clock: clock.System{}, Settings: p.settings}}
 }
 
+// handlers of the signing keys, which the service `keys` serves too.
+func (p *program) signers() *signers.Handlers {
+	return &signers.Handlers{Store: p.store(), Records: publish.Signing{Cache: p.cache}, Cache: p.cache, Queue: p.queue,
+		Settings: p.settings, Sealer: p.sealer, Clock: clock.System{},
+		Sessions: &sess.Manager{Cache: p.cache, Clock: clock.System{}, Settings: p.settings}}
+}
+
 // tellOwner repeats the message about the first owner until Odin has acted on it.
 func (p *program) tellOwner(ctx context.Context) {
 	h := p.auth()
@@ -317,7 +325,7 @@ func (p *program) tellOwner(ctx context.Context) {
 // records and the copy of the days keys were used.
 func (p *program) upkeep(ctx context.Context, id string) {
 	records := publish.Mail{Cache: p.cache, Sealer: p.sealer}
-	keys := p.keys()
+	keys, signers, members := p.keys(), p.signers(), p.members()
 	users := publish.User{Cache: p.cache, Accounts: p.store(),
 		Names: func() []string { return p.settings.List(domain.AttributeNames) }}
 	userRecords := func() {
@@ -354,7 +362,7 @@ func (p *program) upkeep(ctx context.Context, id string) {
 			return err
 		}
 		now := keys.Clock.Now()
-		return errors.Join(keys.Sweep(ctx, now), keys.CopyUsed(ctx, now))
+		return errors.Join(keys.Sweep(ctx, now), keys.CopyUsed(ctx, now), signers.Sweep(ctx, now), signers.CopyUsed(ctx, now))
 	}
 	pass := func() {
 		mine, err := p.cache.SetNX(ctx, cache.Key("heimdall", "lock", "publish"), id, healEvery-time.Second)
@@ -378,6 +386,12 @@ func (p *program) upkeep(ctx context.Context, id string) {
 		}
 		if err := p.runs(nil).Upkeep(ctx); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "runs.not_kept", logx.ErrorKind("store"))
+		}
+		if err := signers.Publish(ctx, signers.Clock.Now()); err != nil && ctx.Err() == nil {
+			logx.Event(ctx, "signing_records.not_written", logx.ErrorKind("store"))
+		}
+		if err := members.EndRoles(ctx, members.Clock.Now()); err != nil && ctx.Err() == nil {
+			logx.Event(ctx, "roles.not_ended", logx.ErrorKind("store"))
 		}
 		if err := hourly(); err != nil && ctx.Err() == nil {
 			logx.Event(ctx, "keys.not_swept", logx.ErrorKind("store"))
@@ -550,6 +564,7 @@ func (p *program) router() (*authz.Router, error) {
 		p.members().Register(rt)
 	case "keys":
 		p.keys().Register(rt)
+		p.signers().Register(rt)
 	default:
 		return nil, errors.New("there is no such service")
 	}

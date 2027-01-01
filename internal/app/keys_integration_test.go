@@ -268,6 +268,115 @@ func TestKey_ScopesOfVor(t *testing.T) {
 	require.Equal(t, made, w.keyRows())
 }
 
+// A key reads the schedules of Dagr and starts one that names it. An owner or an admin gives that; no key is made with a
+// permission of Dagr that writes.
+func TestKey_ScopesOfDagr(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	for _, scope := range []string{"dagr.schedule.read", "dagr.schedule.run"} {
+		body := `{"name":"n","scopes":["huginn.call","` + scope + `"]}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		w.makeKey(owner, body)
+		_, secret := w.makeKey(admin, body)
+		_, who := w.asKey(secret)
+		require.ElementsMatch(t, []string{"huginn.call", scope}, who.Scopes)
+		require.Empty(t, who.User)
+	}
+	for _, permission := range []string{"dagr.schedule.write", "dagr.schedule.manage", "dagr.schedule.read_all", "dagr.state.read",
+		"dagr.stop", "dagr.setup", "dagr.watch.write"} {
+		made := w.keyRows()
+		for _, token := range []string{owner, admin, developer} {
+			w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["`+permission+`"]}`), 400, "invalid_request")
+		}
+		require.Equal(t, made, w.keyRows(), permission)
+	}
+}
+
+// A program starts runs that belong to no person with a key of its own client. An owner or an admin gives the two
+// scopes, and the published record names them and the client.
+func TestKey_ScopesOfRunsOfAKey(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	for _, scope := range []string{"sleipnir.run", "huginn.ceiling.run"} {
+		body := `{"name":"n","scopes":["` + scope + `"],"client":{"name":"build ` + scope + `"}}`
+		made := w.keyRows()
+		w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+		require.Equal(t, made, w.keyRows())
+		w.makeKey(owner, `{"name":"n","scopes":["`+scope+`"]}`)
+		got := w.call("POST", "/heimdall/v1/keys", admin, body)
+		require.Equal(t, 201, got.status, got.raw)
+		client, _ := got.body["client"].(string)
+		secret, _ := got.body["secret"].(string)
+		require.True(t, ids.Valid(client, "kcl"), client)
+		status, who := w.asKey(secret)
+		require.Equal(t, 200, status)
+		require.Equal(t, []string{scope}, who.Scopes)
+		require.Equal(t, client, w.clientOf(secret), "the record names the key's client")
+		require.Empty(t, who.User, "the key acts for no person")
+	}
+	made := w.keyRows()
+	for _, token := range []string{owner, admin, developer} {
+		w.refused(w.call("POST", "/heimdall/v1/keys", token, `{"name":"n","scopes":["sleipnir.run.read_all"]}`), 400, "invalid_request")
+	}
+	require.Equal(t, made, w.keyRows())
+}
+
+// A service that keeps a record of who did something reads the name of a key with a key of its own, and nothing else of
+// it.
+func TestKeyName_AServiceReadsTheNameAndNothingElse(t *testing.T) {
+	w, _, developer := newKeys(t)
+	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
+	const name = "the nightly build of the shop"
+	target, _ := w.makeKey(developer, `{"name":"`+name+`","scopes":["huginn.call"]}`)
+	path := "/heimdall/v1/keys/" + target + "/name"
+
+	// Only an owner or an administrator gives the scope, and a user's own key cannot hold it.
+	body := `{"name":"reader of names","scopes":["heimdall.keys.name.read"]}`
+	made := w.keyRows()
+	w.refused(w.call("POST", "/heimdall/v1/keys", developer, body), 403, "forbidden")
+	w.refused(w.post(me+"/keys", developer, `{"name":"k","scopes":["heimdall.keys.name.read"]}`), 400, "invalid_request")
+	require.Equal(t, made, w.keyRows())
+	w.makeKey(owner, body)
+	_, reader := w.makeKey(admin, body)
+
+	got := w.call("GET", path, reader, "")
+	require.Equal(t, 200, got.status, got.raw)
+	require.Equal(t, map[string]any{"id": target, "name": name}, got.body, "exactly the two members")
+
+	// Without the scope, and for a person, whatever the role.
+	_, other := w.makeKey(developer, `{"name":"another","scopes":["huginn.call","heimdall.users.read"]}`)
+	for _, credentials := range []string{other, developer, admin, owner} {
+		w.refused(w.call("GET", path, credentials, ""), 403, "forbidden")
+	}
+	w.refused(w.call("GET", path, "", ""), 401, "missing_credentials")
+
+	// The scope opens nothing else of the keys.
+	for _, closed := range []string{"/heimdall/v1/keys", "/heimdall/v1/keys/" + target, "/heimdall/v1/key-scopes", keyClients} {
+		w.refused(w.call("GET", closed, reader, ""), 403, "forbidden")
+	}
+	w.refused(w.call("DELETE", "/heimdall/v1/keys/"+target, reader, ""), 403, "forbidden")
+
+	// A key that is not there, and a word that is no id of a key.
+	for _, id := range []string{ids.New("key"), "nothing", ids.New("kcl")} {
+		w.refused(w.call("GET", "/heimdall/v1/keys/"+id+"/name", reader, ""), 404, "not_found")
+	}
+
+	// Heimdall keeps the row of a revoked key, so its name is still read.
+	require.Equal(t, 204, w.call("DELETE", "/heimdall/v1/keys/"+target, admin, "").status)
+	got = w.call("GET", path, reader, "")
+	require.Equal(t, 200, got.status, got.raw)
+	require.Equal(t, map[string]any{"id": target, "name": name}, got.body)
+
+	require.NotContains(t, w.logs.String(), name)
+	for _, subject := range []string{"odin.heimdall.key.created", "odin.heimdall.key.revoked"} {
+		for _, sent := range w.queue.Sent(subject) {
+			require.NotContains(t, string(sent.Data), name, subject)
+		}
+	}
+}
+
 func TestKey_ScopesOfGleipnir(t *testing.T) {
 	w, _, developer := newKeys(t)
 	owner, admin := w.signIn(w.person("owner")), w.signIn(w.person("admin"))
@@ -284,7 +393,8 @@ func TestKey_ScopesOfGleipnir(t *testing.T) {
 func TestKey_ScopesOfForsetiAndBrokkr(t *testing.T) {
 	w, _, developer := newKeys(t)
 	owner, admin, reader := w.signIn(w.person("owner")), w.signIn(w.person("admin")), w.signIn(w.person("reader"))
-	for _, scope := range []string{"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read"} {
+	for _, scope := range []string{"forseti.effective", "forseti.documents.read", "brokkr.index", "brokkr.read",
+		"bifrost.call", "bifrost.catalogue.read"} {
 		body := `{"name":"n","scopes":["` + scope + `"]}`
 		made := w.keyRows()
 		w.refused(w.call("POST", "/heimdall/v1/keys", reader, body), 403, "forbidden")
@@ -295,7 +405,9 @@ func TestKey_ScopesOfForsetiAndBrokkr(t *testing.T) {
 	}
 	made := w.keyRows()
 	for _, scope := range []string{"forseti.documents.write", "forseti.effective.view", "forseti.epoch.start",
-		"brokkr.publish", "brokkr.entries.manage", "brokkr.check", "brokkr.block", "brokkr.inspect", "brokkr.epoch.start"} {
+		"brokkr.publish", "brokkr.entries.manage", "brokkr.check", "brokkr.block", "brokkr.inspect", "brokkr.epoch.start",
+		"bifrost.connections.own", "bifrost.catalogue.write", "bifrost.apps.write", "bifrost.connections.read_all",
+		"bifrost.connections.end_all", "bifrost.records.read"} {
 		w.refused(w.call("POST", "/heimdall/v1/keys", owner, `{"name":"n","scopes":["`+scope+`"]}`), 400, "invalid_request")
 	}
 	require.Equal(t, made, w.keyRows())

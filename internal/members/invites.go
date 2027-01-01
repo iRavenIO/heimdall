@@ -103,7 +103,8 @@ func (h *Handlers) invite(w http.ResponseWriter, r *http.Request) error {
 	if in.Role == domain.RoleOwner {
 		return errs.New("forbidden")
 	}
-	if in.Role != "" && domain.Rank(in.Role) == 0 {
+	// An auditor has an end, which an invitation does not carry: the role is given to the user once they are there.
+	if in.Role != "" && domain.Rank(in.Role) == 0 || in.Role == domain.RoleAuditor {
 		return httpx.Invalid("role")
 	}
 	ctx := r.Context()

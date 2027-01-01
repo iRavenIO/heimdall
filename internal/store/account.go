@@ -18,7 +18,7 @@ const mostListed = 1000
 func (s Store) Profile(ctx context.Context, user string) (domain.Profile, error) {
 	p := domain.Profile{Groups: []domain.Group{}}
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
-		SQL: `SELECT COALESCE(m.role, ''), u.attributes, u.created_at,
+		SQL: `SELECT COALESCE(m.role, ''), COALESCE(m.expires_at, 0), ` + grantsJSON + `, u.attributes, u.created_at,
 				EXISTS (SELECT 1 FROM heimdall_password w WHERE w.user_id = u.id),
 				EXISTS (SELECT 1 FROM heimdall_totp t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
 			FROM heimdall_user u LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE u.id = ?`,
@@ -27,9 +27,19 @@ func (s Store) Profile(ctx context.Context, user string) (domain.Profile, error)
 	if err != nil || !rows.Next() {
 		return p, err
 	}
-	var password, totp int64
-	if err := rows.Scan(&p.Role, &p.Attributes, &p.CreatedAt, &password, &totp); err != nil {
+	var (
+		password, totp, ends int64
+		given                string
+	)
+	if err := rows.Scan(&p.Role, &ends, &given, &p.Attributes, &p.CreatedAt, &password, &totp); err != nil {
 		return p, err
+	}
+	grants, err := grantsOf(given)
+	if err != nil {
+		return p, err
+	}
+	if p.Role, p.Grants, _ = domain.Held(p.Role, ends, grants, s.now()); p.Role != "" && ends != 0 {
+		p.RoleEnds = time.UnixMilli(ends).UTC()
 	}
 	p.HasPassword, p.HasTOTP = password != 0, totp != 0
 	groups, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
@@ -187,7 +197,7 @@ func (s Store) DeleteUser(ctx context.Context, user string, a Actor, revoke []st
 			Args: []any{at, user, user}},
 	}
 	for _, table := range []string{"heimdall_password", "heimdall_identity", "heimdall_passkey", "heimdall_totp",
-		"heimdall_group_member", "heimdall_member", "heimdall_consent"} {
+		"heimdall_group_member", "heimdall_member", "heimdall_member_grant", "heimdall_consent"} {
 		stmts = append(stmts, rq.Stmt{SQL: `DELETE FROM ` + table + ` WHERE user_id = ?` + gone, Args: []any{user, user}})
 	}
 	// First: the keys are revoked only if the row is then deleted.

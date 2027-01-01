@@ -35,6 +35,8 @@ The service `auth`: sign-in, registration, password reset, the first owner and O
 - A transaction is used only by whoever began it: the browser with its cookie (mode `oidc`), or the program with its `transaction_secret` (mode `direct`). A new route that takes a transaction embeds `proof` in its body and calls `own` before anything else. `TestSecret_EveryRouteOfTheRouter` fails until the route is listed there.
 - The transaction secret is answered by `signin/start` only, and is in no log, event, error or address.
 - `authorize` and `logout` send a browser only to a registered address.
+- `authorize` takes `max_age=<seconds>` as OpenID Connect describes it. A kept sign-in that is older, or whose time is not known, is not used: the person signs in again before a code is given. `prompt=login` asks for that in every case.
+- The token route takes `resource=<base>/bifrost` (RFC 8707) with a refresh token of the console or the portal. The access token is then for Bifröst alone. Every other value, client and grant is refused with `invalid_target` before the refresh token is taken, so the token can be used again. A request without `resource` is answered as before.
 - A revoke or a logout that has arrived is finished when the caller leaves.
 - A password reset writes the password and ends the sessions, even if the caller leaves.
 - The key list is never answered empty: services would keep it.

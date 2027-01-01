@@ -30,6 +30,7 @@ type Store interface {
 	UserKeys(ctx context.Context, user string) ([]domain.UserKey, error)
 	LiveKeysOf(ctx context.Context, user string, now time.Time) ([]store.LiveKey, error)
 	LiveKey(ctx context.Context, hash string, now time.Time) (bool, error)
+	SignersOf(ctx context.Context, owner string) ([]store.Signer, error)
 }
 
 // Steps is what the steps need.
@@ -55,7 +56,8 @@ func (s Steps) Withdraw(ctx context.Context, k domain.UserKey) error {
 	return s.Cache.Set(ctx, mark(k.ID), strconv.FormatInt(s.Clock.Now().Unix(), 10), life)
 }
 
-// WithdrawKeys withdraws every key of a user.
+// WithdrawKeys withdraws every key of a user, and the records of their signing keys: the service that reads one
+// finds none from then on.
 func (s Steps) WithdrawKeys(ctx context.Context, user string) error {
 	keys, err := s.Store.UserKeys(ctx, user)
 	if err != nil {
@@ -63,6 +65,15 @@ func (s Steps) WithdrawKeys(ctx context.Context, user string) error {
 	}
 	for _, k := range keys {
 		if err := s.Withdraw(ctx, k); err != nil {
+			return err
+		}
+	}
+	signers, err := s.Store.SignersOf(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, k := range signers {
+		if err := (publish.Signing{Cache: s.Cache}).Remove(ctx, k.Service, k.PublicID); err != nil {
 			return err
 		}
 	}

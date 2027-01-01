@@ -262,7 +262,7 @@ func TestAccessToken_PassesCredential(t *testing.T) {
 	require.Equal(t, credential.Caller{Tenant: f.tenant, Kind: "user", User: f.user, Role: "admin", Client: public,
 		Session: got.Session, Groups: []string{group}, Attrs: map[string]string{"team": "red"}, RequestID: who.RequestID,
 		SignedInAt: who.SignedInAt, SaysSignedInAt: true, AMR: []string{"pwd"}}, who)
-	require.True(t, f.clk.Now().Truncate(time.Second).Equal(who.SignedInAt))
+	require.Equal(t, f.clk.Now().Unix(), who.SignedInAt.Unix(), "a service reads when the person signed in")
 
 	f.clk.Add(10*time.Minute + time.Second)
 	status, _ = f.caller(got.Access)

@@ -32,6 +32,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/runs"
 	"github.com/iRavenIO/heimdall/internal/sess"
+	"github.com/iRavenIO/heimdall/internal/signers"
 	"github.com/iRavenIO/heimdall/internal/sso"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/heimdall/internal/throttle"
@@ -57,7 +58,7 @@ const (
 	ownerChanged = "odin.heimdall.owner.changed"
 )
 
-type values struct{ mail, names, rights, given atomic.Value }
+type values struct{ mail, names, rights, given, uses atomic.Value }
 
 func (v *values) Int(name string) int64 {
 	return map[string]int64{"heimdall.token.access_minutes": 60, "heimdall.session.max_days": 30,
@@ -80,11 +81,17 @@ func (v *values) List(name string) []string {
 		s, _ := v.rights.Load().([]string)
 		return s
 	}
+	if name == domain.SigningUses {
+		if s, ok := v.uses.Load().([]string); ok {
+			return s
+		}
+		return domain.DefaultSigningUses()
+	}
 	if name == domain.GivenRoles {
 		if s, ok := v.given.Load().([]string); ok {
 			return s
 		}
-		return []string{"admin", "developer", "reader", "manager"}
+		return []string{"admin", "developer", "reader", "manager", "auditor"}
 	}
 	return nil
 }
@@ -118,6 +125,8 @@ type world struct {
 	auth     *auth.Handlers
 	keys     *keys.Handlers
 	runs     *runs.Handlers
+	signers  *signers.Handlers
+	members  *members.Handlers
 	verifier *credential.Verifier
 	routes   []authz.Route
 	// every is the routes of all three services.
@@ -138,7 +147,7 @@ func newWorld(t *testing.T) *world {
 	s.mustMigrate(t)
 	clk := testkit.Clock(time.Now().UTC().Truncate(time.Millisecond))
 	w := &world{setup: s, t: t, clk: clk, cache: testkit.Cache(clk), queue: testkit.Queue(s.stack.Tenant, clk),
-		store: store.Store{DB: s.db, Tenant: s.stack.Tenant}, set: &values{}, logs: &safeBuffer{}}
+		store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk}, set: &values{}, logs: &safeBuffer{}}
 	w.set.mail.Store("mail.test.invalid")
 	logx.Setup(w.logs, logx.Word("test"), true)
 	t.Cleanup(func() { logx.Setup(io.Discard, logx.Word("test"), false) })
@@ -176,14 +185,18 @@ func newWorld(t *testing.T) *world {
 	a, m, k := router(), router(), router()
 	w.keys = &keys.Handlers{Store: w.store, Records: publish.Key{Cache: w.cache}, Cache: w.cache, Queue: w.queue, Settings: w.set, Clock: clk, Sessions: w.sessions}
 	w.keys.Register(k)
+	w.signers = &signers.Handlers{Store: w.store, Records: publish.Signing{Cache: w.cache}, Cache: w.cache, Queue: w.queue,
+		Settings: w.set, Sealer: memstore.Sealer{}, Clock: clk, Sessions: w.sessions}
+	w.signers.Register(k)
 	w.auth.Register(a)
 	w.runs = &runs.Handlers{Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
 		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
 	w.runs.Register(a)
-	(&members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
+	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,
-		Ways: func() store.Ways { return auth.Ways(effective) }}).Register(m)
+		Ways: func() store.Ways { return auth.Ways(effective) }}
+	w.members.Register(m)
 	w.routes = m.Routes()
 	w.every = slices.Concat(a.Routes(), m.Routes(), k.Routes())
 	handler.Store(http.Handler(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -194,7 +207,7 @@ func newWorld(t *testing.T) *world {
 			m.Public().ServeHTTP(rw, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/key") {
+		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/key") || strings.HasPrefix(r.URL.Path, "/heimdall/v1/signing-") {
 			k.Public().ServeHTTP(rw, r)
 			return
 		}
@@ -883,6 +896,8 @@ func TestMemberRoutes_Refusals(t *testing.T) {
 		{"PATCH", clientsPath + "/cli_none", `{"version":1}`},
 		{"DELETE", clientsPath + "/cli_none", ""},
 		{"POST", clientsPath + "/cli_none/secret", ""},
+		{"PUT", membersPath + "/" + target + "/grants/vor.content.read", `{"expires_at":"2030-01-01T00:00:00Z"}`},
+		{"DELETE", membersPath + "/" + target + "/grants/vor.content.read", ""},
 	}
 	var mine []string
 	for _, r := range w.routes {
@@ -903,23 +918,25 @@ func TestMemberRoutes_Refusals(t *testing.T) {
 		}
 	}
 	require.Equal(t, map[string]string{
-		"GET /heimdall/v1/members":                 "heimdall.members.read",
-		"PUT /heimdall/v1/members/{id}":            "heimdall.members.write",
-		"DELETE /heimdall/v1/members/{id}":         "heimdall.members.write",
-		"POST /heimdall/v1/members/transfer-owner": "heimdall.owner.transfer",
-		"GET /heimdall/v1/invites":                 "heimdall.members.read",
-		"POST /heimdall/v1/invites":                "heimdall.users.create",
-		"DELETE /heimdall/v1/invites/{id}":         "heimdall.users.create",
-		"GET /heimdall/v1/providers":               "heimdall.providers.read",
-		"POST /heimdall/v1/providers":              "heimdall.config.write",
-		"PATCH /heimdall/v1/providers/{id}":        "heimdall.config.write",
-		"DELETE /heimdall/v1/providers/{id}":       "heimdall.config.write",
-		"POST /heimdall/v1/providers/{id}/test":    "heimdall.config.write",
-		"GET /heimdall/v1/clients":                 "heimdall.config.read",
-		"POST /heimdall/v1/clients":                "heimdall.config.write",
-		"PATCH /heimdall/v1/clients/{id}":          "heimdall.config.write",
-		"DELETE /heimdall/v1/clients/{id}":         "heimdall.config.write",
-		"POST /heimdall/v1/clients/{id}/secret":    "heimdall.config.write",
+		"GET /heimdall/v1/members":                             "heimdall.members.read",
+		"PUT /heimdall/v1/members/{id}":                        "heimdall.members.write",
+		"DELETE /heimdall/v1/members/{id}":                     "heimdall.members.write",
+		"PUT /heimdall/v1/members/{id}/grants/{permission}":    "heimdall.members.write",
+		"DELETE /heimdall/v1/members/{id}/grants/{permission}": "heimdall.members.write",
+		"POST /heimdall/v1/members/transfer-owner":             "heimdall.owner.transfer",
+		"GET /heimdall/v1/invites":                             "heimdall.members.read",
+		"POST /heimdall/v1/invites":                            "heimdall.users.create",
+		"DELETE /heimdall/v1/invites/{id}":                     "heimdall.users.create",
+		"GET /heimdall/v1/providers":                           "heimdall.providers.read",
+		"POST /heimdall/v1/providers":                          "heimdall.config.write",
+		"PATCH /heimdall/v1/providers/{id}":                    "heimdall.config.write",
+		"DELETE /heimdall/v1/providers/{id}":                   "heimdall.config.write",
+		"POST /heimdall/v1/providers/{id}/test":                "heimdall.config.write",
+		"GET /heimdall/v1/clients":                             "heimdall.config.read",
+		"POST /heimdall/v1/clients":                            "heimdall.config.write",
+		"PATCH /heimdall/v1/clients/{id}":                      "heimdall.config.write",
+		"DELETE /heimdall/v1/clients/{id}":                     "heimdall.config.write",
+		"POST /heimdall/v1/clients/{id}/secret":                "heimdall.config.write",
 	}, rules)
 	for i, r := range routes {
 		w.refused(w.call(r.method, r.path, "", r.body), 401, "missing_credentials")
