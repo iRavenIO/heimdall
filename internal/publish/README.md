@@ -6,6 +6,7 @@ Writes what other products read of Heimdall from the cache: a user's sealed mail
 |---|---|
 | `mail.go` | records `heimdall:mail:<user id>`: `Put`, `Remove`, `Heal` |
 | `key.go` | records `heimdall:key:<hash>` and the set of hashes: `Put`, `Remove`, `Hashes` |
+| `signing.go` | records `heimdall:signing:<service>:<public id>` of signing keys and the set of public ids of each service: `Put`, `Remove`, `PublicIDs` |
 | `groups.go` | record `heimdall:groups`: `Refresh` |
 | `names.go` | record `heimdall:names`, the names of groups and keys by id: `Refresh` |
 | `user.go` | records `heimdall:user:<id>` and the split set of their ids: `Publish`, `Refresh`, `Remove`, `Pass` |
