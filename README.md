@@ -94,6 +94,13 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 - The one exception is an attribute that only a person may write, such as `brokkr_publish`. No key sets, changes or removes it.
 - `GET /heimdall/v1/key-scopes` marks these scopes with `strong`, so that a page can warn before such a key is made.
 
+**A key for one thing.** Two scopes open a service for one thing only, which stands behind a colon. Only an owner or an administrator gives them, and only to a key of the installation. Without the thing they are refused.
+
+| Scope | What it opens | What may stand behind the colon |
+|---|---|---|
+| `odin.settings.read:huginn` | which settings of this product changed | a product |
+| `forseti.kinds.write:run` | the schema and the keys of this kind of document | a small letter, then small letters, digits and `_`, 32 in all |
+
 ## Credentials for runs
 
 A run of an agent or a program on a server goes on after the access token of the user who started it has ended. The service that runs it asks for a token for that one run with `POST /heimdall/v1/run-credentials`, and ends it with `DELETE /heimdall/v1/run-credentials/{run}`.

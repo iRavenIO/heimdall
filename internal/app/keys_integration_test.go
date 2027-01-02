@@ -22,6 +22,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/keys"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/store"
+	"github.com/iRavenIO/odin/pkg/authz"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
 	"github.com/iRavenIO/odin/pkg/credential"
@@ -185,6 +186,24 @@ func TestKeyScopes_List(t *testing.T) {
 	for _, scope := range []string{"heimdall.users.write", "heimdall.groups.write"} {
 		w.refused(w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["`+scope+`"]}`), 403, "forbidden")
 	}
+}
+
+// A key for one thing passes a rule for that thing, and for no other.
+func TestKey_ForOneThing(t *testing.T) {
+	w := accounts(t)
+	admin, developer, a := w.signIn(w.person("admin")), w.signIn(w.person("developer")), w.account()
+	const scope = "odin.settings.read:huginn"
+	w.refused(w.call("POST", "/heimdall/v1/keys", developer, `{"name":"n","scopes":["`+scope+`"]}`), 403, "forbidden")
+	w.refused(w.call("POST", "/heimdall/v1/keys", admin, `{"name":"n","scopes":["odin.settings.read"]}`), 400, "invalid_request")
+	w.refused(w.post(me+"/keys", a.token, `{"name":"k","scopes":["`+scope+`"]}`), 400, "invalid_request")
+	w.refused(w.call("POST", clientsPath, admin, wiki+`,"scopes":["openid","`+scope+`"]}`), 400, "invalid_request")
+	_, secret := w.makeKey(admin, `{"name":"n","scopes":["`+scope+`","huginn.call"]}`)
+	status, who := w.asKey(secret)
+	require.Equal(t, 200, status)
+	require.True(t, authz.HoldsFor(who, "odin.settings.read", "huginn"))
+	require.False(t, authz.HoldsFor(who, "odin.settings.read", "vor"))
+	require.False(t, authz.HoldsFor(who, "forseti.kinds.write", "huginn"))
+	require.Contains(t, w.call("GET", "/heimdall/v1/key-scopes", admin, "").raw, `"scope":"forseti.kinds.write","roles":["owner","admin"],"strong":false,"source":"code","thing":"kind"}`)
 }
 
 // The scopes of a service that only the file of the deployment names.

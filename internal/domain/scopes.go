@@ -3,8 +3,11 @@ package domain
 import (
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/iRavenIO/odin/pkg/product"
 )
 
 // keyScopes are the scopes an installation key may hold, each with the roles whose members may give it to a
@@ -73,6 +76,31 @@ func MayPublish(role, attributes string) bool {
 	return json.Unmarshal([]byte(attributes), &held) == nil && string(held[publishRight]) == "true"
 }
 
+// oneScopes open a service for one thing only, which stands behind a colon: `odin.settings.read:huginn`. An owner or an admin gives
+// them to a key of the installation. Without the thing they are no scope of a key.
+var oneScopes = []oneScope{
+	{"forseti.kinds.write", "kind", nil},
+	{"odin.settings.read", "product", product.Names(func(product.Product) bool { return true })},
+}
+
+type oneScope struct {
+	name, thing string
+	of          []string // the things there are; nil for any name of the form of kindName
+}
+
+// kindName is the name of a kind of document at Forseti.
+var kindName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+func forOne(scope string) ([]string, bool) {
+	name, thing, _ := strings.Cut(scope, ":")
+	for _, s := range oneScopes {
+		if s.name == name && (s.of == nil && kindName.MatchString(thing) || slices.Contains(s.of, thing)) {
+			return []string{RoleOwner, RoleAdmin}, true
+		}
+	}
+	return nil, false
+}
+
 // KeyScope returns the roles that may give the scope to a key. It reports false for a scope that is not known
 // or that no key may hold.
 func KeyScope(scope string) ([]string, bool) {
@@ -83,6 +111,9 @@ func KeyScope(scope string) ([]string, bool) {
 		if e.Scope == scope {
 			return e.Roles, true
 		}
+	}
+	if roles, ok := forOne(scope); ok {
+		return roles, true
 	}
 	return forRun(scope)
 }
@@ -97,6 +128,10 @@ type ScopeInfo struct {
 	Roles  []string `json:"roles"`
 	Strong bool     `json:"strong"`
 	Source string   `json:"source"` // code, or file for one the deployment declares
+	// Thing says what stands behind the colon of a scope for one thing: a product or a kind. Things are those there are, when the
+	// list is known.
+	Thing  string   `json:"thing,omitempty"`
+	Things []string `json:"things,omitempty"`
 }
 
 // KeyScopes lists every scope a key of the installation may hold, by name.
@@ -104,6 +139,9 @@ func KeyScopes() []ScopeInfo {
 	out := []ScopeInfo{}
 	for _, scope := range slices.Sorted(maps.Keys(keyScopes)) {
 		out = append(out, ScopeInfo{Scope: scope, Roles: slices.Clone(keyScopes[scope]), Strong: slices.Contains(strongScopes, scope), Source: "code"})
+	}
+	for _, s := range oneScopes {
+		out = append(out, ScopeInfo{Scope: s.name, Roles: []string{RoleOwner, RoleAdmin}, Source: "code", Thing: s.thing, Things: slices.Clone(s.of)})
 	}
 	for _, scope := range RunScopes() {
 		roles, _ := forRun(forRuns + scope)

@@ -31,12 +31,12 @@ func TestDagrPermissions_NoKeyAndNoApplicationHoldsOne(t *testing.T) {
 		require.NotContains(t, ClientScopes(), permission)
 	}
 	for _, info := range KeyScopes() {
-		if product(info.Scope) == "dagr" {
+		if productOf(info.Scope) == "dagr" {
 			require.Contains(t, []string{"dagr.schedule.read", "dagr.schedule.run"}, info.Scope)
 		}
 	}
 	for _, scope := range ClientScopes() {
-		require.NotEqual(t, "dagr", product(scope), scope)
+		require.NotEqual(t, "dagr", productOf(scope), scope)
 	}
 	// The deployment's file cannot bring one in either.
 	require.Contains(t, ownProducts(), "dagr")

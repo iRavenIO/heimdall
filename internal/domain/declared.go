@@ -46,7 +46,7 @@ var declared []DeclaredScope
 // DeclareScopes sets the scopes of the file. It takes what ParseScopes gave.
 func DeclareScopes(list []DeclaredScope) { declared = list }
 
-func product(scope string) string {
+func productOf(scope string) string {
 	name, _, _ := strings.Cut(scope, ".")
 	return name
 }
@@ -55,7 +55,7 @@ func product(scope string) string {
 func ownProducts() []string {
 	out := []string{"heimdall", "odin", "yggdrasil", "draupnir"}
 	for scope := range keyScopes {
-		out = append(out, product(scope))
+		out = append(out, productOf(scope))
 	}
 	return out
 }
@@ -90,7 +90,7 @@ func ParseScopes(raw []byte) ([]DeclaredScope, error) {
 			wrong = fmt.Sprintf("the scope is longer than %d characters", maxScopeName)
 		case !declaredName.MatchString(e.Scope):
 			wrong = "the scope is not a name with its product in front"
-		case slices.Contains(own, product(e.Scope)):
+		case slices.Contains(own, productOf(e.Scope)):
 			wrong = "the scopes of this product are in the program"
 		case seen[e.Scope]:
 			wrong = "the scope is there twice"
