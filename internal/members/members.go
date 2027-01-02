@@ -38,6 +38,7 @@ type userBody struct {
 	CreatedAt    string          `json:"created_at"`
 	LastSigninAt *string         `json:"last_signin_at"`
 	Version      int64           `json:"version"`
+	Kind         string          `json:"kind"`
 	// SignIn is in the answers about one user, not in lists.
 	SignIn *store.SignInWays `json:"sign_in,omitempty"`
 	// GroupsFrom names, for each group that came from a provider's claim, that provider. A group given by hand is
@@ -73,7 +74,10 @@ func when(t time.Time) *string {
 func body(m store.Member) memberBody {
 	u := userBody{ID: m.User.ID, Email: m.User.Email, Verified: m.User.Verified, DisplayName: m.User.DisplayName,
 		Status: m.User.Status, Role: m.Role, Groups: m.Groups, Attributes: json.RawMessage(m.Attributes),
-		CreatedAt: m.CreatedAt.Format(stamp), LastSigninAt: when(m.LastSignIn), Version: m.Version}
+		CreatedAt: m.CreatedAt.Format(stamp), LastSigninAt: when(m.LastSignIn), Version: m.Version, Kind: domain.KindPerson}
+	if m.User.Bot {
+		u.Kind = domain.KindBot
+	}
 	if m.User.Locale != "" {
 		u.Locale = &m.User.Locale
 	}

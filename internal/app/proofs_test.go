@@ -45,8 +45,15 @@ var proofs = map[string]string{
 	"DELETE /heimdall/v1/users/{id}":                       takes,
 	"DELETE /heimdall/v1/users/{id}/sessions":              takes,
 	"DELETE /heimdall/v1/users/{id}/keys/{key}":            takes,
-	"POST /heimdall/v1/groups":                             takes, // an empty group; people come in by PATCH users
-	"PATCH /heimdall/v1/groups/{id}":                       takes, // the name; rights hang on the id
+	"POST /heimdall/v1/bots":                               proof,
+	"PATCH /heimdall/v1/bots/{id}":                         proof,
+	"DELETE /heimdall/v1/bots/{id}":                        takes,
+	"POST /heimdall/v1/bots/{id}/keys":                     proof,
+	"DELETE /heimdall/v1/bots/{id}/keys/{key}":             takes,
+	"POST /heimdall/v1/bots/{id}/code":                     proof,
+	"POST /heimdall/v1/bots/register":                      before, // the code and the signed statement are the proof
+	"POST /heimdall/v1/groups":                             takes,  // an empty group; people come in by PATCH users
+	"PATCH /heimdall/v1/groups/{id}":                       takes,  // the name; rights hang on the id
 	"DELETE /heimdall/v1/groups/{id}":                      takes,
 	"PUT /heimdall/v1/members/{id}":                        proof,
 	"DELETE /heimdall/v1/members/{id}":                     part, // giving up a role of one's own asks
@@ -103,6 +110,7 @@ type routes struct {
 type noSettings struct{}
 
 func (noSettings) Int(string) int64     { return 10 }
+func (noSettings) Bool(string) bool     { return false }
 func (noSettings) List(string) []string { return nil }
 func (noSettings) Text(string) string   { return "" }
 

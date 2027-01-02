@@ -156,7 +156,7 @@ func (s *setup) requireClients(t *testing.T) {
 		"cli_odin_internal " + s.stack.Tenant + " confidential 10",
 		"cli_yggdrasil " + s.stack.Tenant + " public 10",
 	}, read(t, s.db, "SELECT id || ' ' || tenant_id || ' ' || kind || ' ' || first_party || direct_signin FROM heimdall_client ORDER BY id"))
-	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
 }
 
 func TestMigrate_TwiceIsSame(t *testing.T) {
@@ -174,7 +174,15 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 	s := prepare(t)
 	s.mustMigrate(t)
 	ctx := context.Background()
-	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_key_client`}, rq.Stmt{SQL: `DROP TABLE heimdall_run_grant`}, rq.Stmt{SQL: `DROP INDEX heimdall_key_of_client`},
+	for _, name := range []string{"member", "password", "identity", "passkey", "totp"} {
+		_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TRIGGER heimdall_bot_no_` + name})
+		require.NoError(t, err)
+	}
+	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_bot`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_key`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_code`},
+		rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN kind`},
+		rq.Stmt{SQL: `INSERT INTO heimdall_user (id, tenant_id, email, email_norm, display_name, status, created_at, updated_at)
+			VALUES ('usr_old', ?, 'old@test.invalid', 'old@test.invalid', 'Old', 'active', 1, 1)`, Args: []any{s.stack.Tenant}},
+		rq.Stmt{SQL: `DROP TABLE heimdall_key_client`}, rq.Stmt{SQL: `DROP TABLE heimdall_run_grant`}, rq.Stmt{SQL: `DROP INDEX heimdall_key_of_client`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_key DROP COLUMN client_id`}, rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN signin_changed_at`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_password DROP COLUMN set_by_other`}, rq.Stmt{SQL: `DROP TABLE heimdall_signer`},
 		rq.Stmt{SQL: `DROP TABLE heimdall_member_grant`}, rq.Stmt{SQL: `ALTER TABLE heimdall_totp DROP COLUMN off_at`},
@@ -187,6 +195,7 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 			VALUES ('key_old', ?, 'old', 'h', 'abcd', '["huginn.call"]', 'usr_one', 1)`, Args: []any{s.stack.Tenant}})
 	require.NoError(t, err)
 	s.mustMigrate(t)
+	require.Equal(t, []string{"person"}, read(t, s.db, `SELECT kind FROM heimdall_user WHERE id = 'usr_old'`), "everybody from before is a person")
 	hash, given, err := store.Store{DB: s.db, Tenant: s.stack.Tenant}.Password(ctx, "usr_old")
 	require.NoError(t, err)
 	require.Equal(t, "h", hash)

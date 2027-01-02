@@ -89,7 +89,7 @@ func TestAccount_IdentitiesChangedNeedsTheLeader(t *testing.T) {
 			case !leader && r.URL.Query().Get("level") != "none":
 				w.WriteHeader(http.StatusServiceUnavailable)
 			case strings.Contains(string(body), "signin_changed_at"):
-				_, _ = io.WriteString(w, `{"results":[{"columns":["a","b","c","d","e","f"],"types":["text","text","text","integer","integer","text"],"values":[["active","","{}",7,0,"[]"]]}]}`)
+				_, _ = io.WriteString(w, `{"results":[{"columns":["a","bot","b","c","d","e","f"],"types":["text","integer","text","text","integer","integer","text"],"values":[["active",0,"","{}",7,0,"[]"]]}]}`)
 			default:
 				_, _ = io.WriteString(w, `{"results":[{"columns":["a"],"types":["text"],"values":[]}]}`)
 			}

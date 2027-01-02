@@ -120,7 +120,7 @@ func (h *Handlers) discovery(w http.ResponseWriter, _ *http.Request) error {
 		"issuer": h.issuer(), "authorization_endpoint": at(authorizePath), "token_endpoint": at(tokenPath),
 		"userinfo_endpoint": at(userinfoPath), "revocation_endpoint": at(revokePath), "end_session_endpoint": at(logoutPath),
 		"jwks_uri": at("/heimdall/.well-known/jwks.json"), "response_types_supported": []string{"code"},
-		"grant_types_supported": []string{"authorization_code", "refresh_token"}, "subject_types_supported": []string{"public"},
+		"grant_types_supported": []string{"authorization_code", "refresh_token", "client_credentials"}, "subject_types_supported": []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"ES256"}, "code_challenge_methods_supported": []string{"S256"},
 		"scopes_supported":                      domain.ClientScopes(),
 		"token_endpoint_auth_methods_supported": []string{"none", "client_secret_basic", "client_secret_post"},
@@ -190,6 +190,9 @@ func (h *Handlers) token(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	grant := form.Get("grant_type")
+	if grant == "client_credentials" {
+		return h.botToken(w, r, form)
+	}
 	var needed []string
 	switch grant {
 	case "":

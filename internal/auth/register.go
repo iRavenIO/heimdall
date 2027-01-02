@@ -190,7 +190,7 @@ func (h *Handlers) makeAccount(ctx context.Context, reg registration) (bool, err
 
 // announce tells of an account that was just made.
 func (h *Handlers) announce(ctx context.Context, u domain.User, invite domain.Invite, invited bool) {
-	h.publish(ctx, "odin.heimdall.user.created", u.ID, map[string]any{"user": u.ID})
+	h.publish(ctx, "odin.heimdall.user.created", u.ID, map[string]any{"user": u.ID, "kind": domain.KindPerson})
 	if invited && invite.Role != "" && invite.Role != "owner" {
 		account.RoleChanged(ctx, h.Queue, actor(invite.CreatedBy), u.ID, "", invite.Role)
 		h.publish(ctx, "odin.heimdall.member.changed", invite.CreatedBy,

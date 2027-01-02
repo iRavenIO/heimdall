@@ -1,0 +1,28 @@
+{
+  "bot": "usr_01JZZZZZZZZZZZZZZZZZZZZZZZ",
+  "audience": "https://odin.test.invalid/heimdall/token",
+  "now": 1798900005,
+  "vectors": [
+    {
+      "name": "ed25519",
+      "key": {
+        "crv": "Ed25519",
+        "x": "qWJJr6Dfjt8Msw_kNNQanx9FVXgNOuRYfuNgdq77jHY",
+        "kty": "OKP"
+      },
+      "thumbprint": "ftqGkUBCEcPINjaFSMvw-07LkhyNs3bXRf1V1E-YmTg",
+      "statement": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1c3JfMDFKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWloiLCJzdWIiOiJ1c3JfMDFKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWloiLCJhdWQiOiJodHRwczovL29kaW4udGVzdC5pbnZhbGlkL2hlaW1kYWxsL3Rva2VuIiwiaWF0IjoxNzk4OTAwMDAwLCJleHAiOjE3OTg5MDAwNjAsImp0aSI6ImVkMjU1MTktMSJ9.EMKnOh7hL8Xjw9MZhQ3ifUtynT6y2MfKSONkIx8kwUFYNZwi53KWcEe2OU3aqZujm87Q74av-0Qvq7fWIPFpDA"
+    },
+    {
+      "name": "p256",
+      "key": {
+        "kty": "EC",
+        "x": "HGVTjXJbugu4Lf6ioK7-wkVw8wstkMOnxP1X-OOr6Xc",
+        "y": "ERIM5-7Br3KziSN4MMSTL0y922IqUsW7CL-TabjsbVs",
+        "crv": "P-256"
+      },
+      "thumbprint": "bQNK3uVhP14pA2bVvKwLy2ksPh6TzzWPAvRDTL0oy4k",
+      "statement": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1c3JfMDFKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWloiLCJzdWIiOiJ1c3JfMDFKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWloiLCJhdWQiOiJodHRwczovL29kaW4udGVzdC5pbnZhbGlkL2hlaW1kYWxsL3Rva2VuIiwiaWF0IjoxNzk4OTAwMDAwLCJleHAiOjE3OTg5MDAwNjAsImp0aSI6InAyNTYtMSJ9.LIYmNraTSgHzn8UxEtTOh5ytmS6YvhwISG7LqAADeTsPIxGYrzvP3asyXT2_OFOH_6PoNjC3715nfnE2cBMzRA"
+    }
+  ]
+}

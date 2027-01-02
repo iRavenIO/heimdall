@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -56,7 +57,9 @@ func (s Store) May(ctx context.Context, a Actor, target string) (bool, error) {
 // Filter narrows a list of users. An empty field narrows nothing.
 type Filter struct {
 	Prefix, Status, Group, Role string
-	Attrs                       map[string]string
+	// Kind is domain.KindBot for the bots. Empty is the people: a list leaves bots out unless it is asked for them.
+	Kind  string
+	Attrs map[string]string
 }
 
 func like(prefix string) string {
@@ -75,6 +78,8 @@ func (s Store) ListUsers(ctx context.Context, id string, f Filter, after After, 
 	}
 	if id != "" {
 		add(`u.id = ?`, id)
+	} else {
+		add(`u.kind = ?`, cmp.Or(f.Kind, domain.KindPerson))
 	}
 	if f.Status != "" {
 		add(`u.status = ?`, f.Status)
@@ -98,7 +103,7 @@ func (s Store) ListUsers(ctx context.Context, id string, f Filter, after After, 
 	}
 	rows, err := s.DB.Query(ctx, rq.Weak, rq.Stmt{
 		SQL: `SELECT u.id, COALESCE(m.role, ''), COALESCE(m.expires_at, 0), u.email, u.email_verified_at IS NOT NULL, u.display_name,
-			COALESCE(u.locale, ''), u.status, u.attributes, u.created_at, COALESCE(u.last_signin_at, 0), u.version,
+			COALESCE(u.locale, ''), u.status, u.attributes, u.created_at, COALESCE(u.last_signin_at, 0), u.version, u.kind = 'bot',
 			(SELECT json_group_array(group_id) FROM heimdall_group_member g WHERE g.user_id = u.id)
 			FROM heimdall_user u LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE ` + strings.Join(where, " AND ") + `
 			ORDER BY u.created_at DESC, u.id DESC LIMIT ?`,
@@ -110,17 +115,18 @@ func (s Store) ListUsers(ctx context.Context, id string, f Filter, after After, 
 	var out []Member
 	for rows.Next() {
 		var (
-			m                               Member
-			verified, created, signed, ends int64
-			groups                          string
+			m                                    Member
+			verified, created, signed, ends, bot int64
+			groups                               string
 		)
 		if err := rows.Scan(&m.User.ID, &m.Role, &ends, &m.User.Email, &verified, &m.User.DisplayName, &m.User.Locale,
-			&m.User.Status, &m.Attributes, &created, &signed, &m.Version, &groups); err != nil {
+			&m.User.Status, &m.Attributes, &created, &signed, &m.Version, &bot, &groups); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(groups), &m.Groups); err != nil {
 			return nil, err
 		}
+		m.User.Bot = bot != 0
 		m.User.Verified, m.Role = verified != 0, s.held(m.Role, ends)
 		m.CreatedAt = time.UnixMilli(created).UTC()
 		if signed != 0 {

@@ -201,9 +201,13 @@ func (s Store) DeleteUser(ctx context.Context, user string, a Actor, revoke []st
 			Args: []any{at, user, user}},
 	}
 	for _, table := range []string{"heimdall_password", "heimdall_identity", "heimdall_passkey", "heimdall_totp",
-		"heimdall_group_member", "heimdall_member", "heimdall_member_grant", "heimdall_consent"} {
+		"heimdall_group_member", "heimdall_member", "heimdall_member_grant", "heimdall_consent", "heimdall_bot_key", "heimdall_bot_code"} {
 		stmts = append(stmts, rq.Stmt{SQL: `DELETE FROM ` + table + ` WHERE user_id = ?` + gone, Args: []any{user, user}})
 	}
+	// The row of a bot stays with its owner, who can then repeat a deletion that broke off.
+	stmts = append(stmts, rq.Stmt{SQL: `UPDATE heimdall_bot SET purpose = '', scopes = '[]', refused_at = NULL, refused_why = '' WHERE user_id = ?` + gone, Args: []any{user, user}})
+	// Their bots work on, and belong to the administrators.
+	stmts = append(stmts, rq.Stmt{SQL: `UPDATE heimdall_bot SET owner_id = NULL, left_at = ? WHERE owner_id = ?` + gone, Args: []any{at, user, user}})
 	// First: the keys are revoked only if the row is then deleted.
 	stmts = append(revocations(user, revoke, at, `EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND `+notOwner+`)`,
 		append([]any{user}, mayArgs(a, user)...)...), stmts...)

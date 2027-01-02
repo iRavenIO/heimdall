@@ -9,6 +9,7 @@ The service `auth`: sign-in, registration, password reset, the first owner and O
 | `factor.go` | what the sealed time-based code holds and what passes it |
 | `claim.go` | what goes when an address is proved for the first time |
 | `sso.go` | signing in by an outside provider; which user that is |
+| `bots.go` | the grant `client_credentials`, by which a bot signs in |
 | `account.go` | a user's own account: profile, password, address, identities, sessions, keys, export, deletion |
 | `ownapp.go` | what an application marked as the installation's own may do; the file that Apple asks for |
 | `me.go` | a user's own passkeys and time-based code |

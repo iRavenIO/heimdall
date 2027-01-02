@@ -157,7 +157,7 @@ func (s Store) lastingBy(ctx context.Context, q rq.Stmt) (*rq.Rows, bool, error)
 func (s Store) Account(ctx context.Context, user string) (domain.Account, bool, error) {
 	var a domain.Account
 	rows, leader, err := s.lastingBy(ctx, rq.Stmt{
-		SQL: `SELECT u.status, COALESCE(m.role, ''), u.attributes, MAX(COALESCE(u.signin_changed_at, 0),
+		SQL: `SELECT u.status, u.kind = 'bot', COALESCE(m.role, ''), u.attributes, MAX(COALESCE(u.signin_changed_at, 0),
 			COALESCE((SELECT MAX(created_at) FROM heimdall_identity WHERE user_id = u.id), 0)),
 			COALESCE(m.expires_at, 0), ` + grantsJSON + ` FROM heimdall_user u
 			LEFT JOIN heimdall_member m ON m.user_id = u.id WHERE u.id = ?`,
@@ -167,12 +167,13 @@ func (s Store) Account(ctx context.Context, user string) (domain.Account, bool, 
 		return a, false, err
 	}
 	var (
-		changed int64
-		grants  string
+		changed, bot int64
+		grants       string
 	)
-	if err := rows.Scan(&a.Status, &a.Role, &a.Attributes, &changed, &a.RoleEnds, &grants); err != nil {
+	if err := rows.Scan(&a.Status, &bot, &a.Role, &a.Attributes, &changed, &a.RoleEnds, &grants); err != nil {
 		return a, false, err
 	}
+	a.Bot = bot != 0
 	if a.Grants, err = grantsOf(grants); err != nil {
 		return a, false, err
 	}

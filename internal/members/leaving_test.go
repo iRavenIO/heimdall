@@ -26,6 +26,7 @@ type noSettings struct{}
 
 func (noSettings) Text(string) string   { return "" }
 func (noSettings) Int(string) int64     { return 1 }
+func (noSettings) Bool(string) bool     { return false }
 func (noSettings) List(string) []string { return nil }
 
 type noSigner struct{ sess.Signer }
@@ -70,8 +71,8 @@ func TestRoleWrite_CallerGone(t *testing.T) {
 					written = true
 					cancel()
 				case strings.Contains(sql, "FROM heimdall_user"):
-					answer = `{"columns":["id","email","email_norm","display_name","locale","status","verified"],"types":["text","text","text","text","text","text","integer"],"values":[["` +
-						user + `","a@test.invalid","a@test.invalid","A","","active",1]]}`
+					answer = `{"columns":["id","email","email_norm","display_name","locale","status","verified","bot"],"types":["text","text","text","text","text","text","integer","integer"],"values":[["` +
+						user + `","a@test.invalid","a@test.invalid","A","","active",1,0]]}`
 				default:
 					role := domain.RoleOwner
 					switch {

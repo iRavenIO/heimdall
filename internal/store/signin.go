@@ -12,7 +12,7 @@ import (
 // The statements of signing in. A read whose answer decides a write or a sign-in is at level Weak.
 
 const userColumns = `SELECT id, email, email_norm, display_name, COALESCE(locale, ''), status,
-	email_verified_at IS NOT NULL FROM heimdall_user `
+	email_verified_at IS NOT NULL, kind = 'bot' FROM heimdall_user `
 
 func (s Store) users(ctx context.Context, where string, args ...any) ([]domain.User, error) {
 	return scanUsers(s.DB.Query(ctx, rq.Weak, rq.Stmt{SQL: userColumns + where, Args: args}))
@@ -25,13 +25,13 @@ func scanUsers(rows *rq.Rows, err error) ([]domain.User, error) {
 	var out []domain.User
 	for rows.Next() {
 		var (
-			u        domain.User
-			verified int64
+			u             domain.User
+			verified, bot int64
 		)
-		if err := rows.Scan(&u.ID, &u.Email, &u.EmailNorm, &u.DisplayName, &u.Locale, &u.Status, &verified); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.EmailNorm, &u.DisplayName, &u.Locale, &u.Status, &verified, &bot); err != nil {
 			return nil, err
 		}
-		u.Verified = verified != 0
+		u.Verified, u.Bot = verified != 0, bot != 0
 		out = append(out, u)
 	}
 	return out, nil

@@ -274,7 +274,7 @@ func (p *program) auth() *auth.Handlers {
 		Cache: p.cache, Users: db, Signer: p.signer, Queue: p.queue, Clock: now,
 		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger,
 	},
-		Factors: db, Cache: p.cache, Sealer: p.sealer, Outside: db, SSO: p.sso, Accounts: db,
+		Factors: db, Cache: p.cache, Sealer: p.sealer, Outside: db, SSO: p.sso, Accounts: db, Bots: db,
 		Users: db, Txns: &txn.Manager{Cache: p.cache, Facts: db, Settings: set, Clock: now},
 		Links: txn.Links{Cache: p.cache}, Limits: throttle.Limiter{Cache: p.cache},
 		Mail:     mailreq.Sender{Queue: p.queue, Sealer: p.sealer, Clock: now},
@@ -583,8 +583,10 @@ func (p *program) router() (*authz.Router, error) {
 	})
 	switch p.service {
 	case "auth":
-		p.auth().Register(rt)
-		p.runs(verifier).Register(rt)
+		auth, runs := p.auth(), p.runs(verifier)
+		auth.BotTokens = runs
+		auth.Register(rt)
+		runs.Register(rt)
 	case "members":
 		p.members().Register(rt)
 	case "keys":

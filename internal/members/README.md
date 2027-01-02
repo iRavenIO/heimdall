@@ -10,6 +10,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 | `auditor.go` | the grants to one auditor, and `EndRoles`, which takes ended roles away |
 | `totpoff.go` | a lost time-based code: ask, stop, `TakeTOTPOff` after the waiting time, `TakeTOTPOffNow` for the command |
 | `users.go`, `groups.go` | users, their sessions and keys, groups, the keys a member made |
+| `bots.go` | bots: their rights, keys and codes, and the route with which a program registers its key |
 | `clients.go` | clients: their addresses, origins and secrets |
 | `providers.go` | list, add, change, test and delete outside providers |
 | `named.go` | make the outside providers that the deployment names in the file `ODIN_SIGNIN_PROVIDERS_FILE` |
@@ -21,11 +22,12 @@ The service `members`: the roles of the panel's members, the transfer of the own
 
 ## Depends on
 
-`store`, `sess`, `mailreq`, `domain`, `account`, `keys`, `publish`, `txn`. `app` imports it.
+`store`, `sess`, `mailreq`, `domain`, `account`, `keys`, `publish`, `txn`, `bots`, `runs`. `app` imports it.
 
 ## Rules
 
 - The role of the one who acts is checked in the statement that writes, not taken from the token.
+- A bot is written only by the routes for bots. Those for users answer 404 for it.
 - The owner's role moves only by a transfer. No invitation and no `PUT` gives it.
 - A lowered or removed role ends the user's sessions before the write and again after it.
 - A change of a role or a transfer that has begun is finished when the caller leaves.
