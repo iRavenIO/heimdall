@@ -23,6 +23,7 @@ import (
 	heimdall "github.com/iRavenIO/heimdall"
 	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/jobs"
 	"github.com/iRavenIO/heimdall/internal/keys"
 	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
@@ -46,6 +47,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/instance"
 	"github.com/iRavenIO/odin/pkg/logx"
 	"github.com/iRavenIO/odin/pkg/migrate"
+	"github.com/iRavenIO/odin/pkg/netguard"
 	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 	"github.com/iRavenIO/odin/pkg/rq"
@@ -279,7 +281,7 @@ func (p *program) auth() *auth.Handlers {
 		Cache: p.cache, Users: db, Signer: p.signer, Queue: p.queue, Clock: now,
 		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger,
 	},
-		Factors: db, Cache: p.cache, Sealer: p.sealer, Outside: db, SSO: p.sso, Accounts: db, Bots: db, Leaves: db,
+		Factors: db, Cache: p.cache, Sealer: p.sealer, Outside: db, SSO: p.sso, Accounts: db, Bots: db, Leaves: db, Registrations: db, Issuers: jobs.New(now),
 		Users: db, Txns: &txn.Manager{Cache: p.cache, Facts: db, Settings: set, Clock: now},
 		Links: txn.Links{Cache: p.cache}, Limits: throttle.Limiter{Cache: p.cache},
 		Mail:     mailreq.Sender{Queue: p.queue, Sealer: p.sealer, Clock: now},
@@ -294,7 +296,7 @@ func (p *program) auth() *auth.Handlers {
 // handlers of the service `members`.
 func (p *program) members() *members.Handlers {
 	now := clock.System{}
-	return &members.Handlers{Described: p.described, Store: p.store(), Sessions: &sess.Manager{
+	return &members.Handlers{Described: p.described, CheckIssuer: netguard.Check, Store: p.store(), Sessions: &sess.Manager{
 		Cache: p.cache, Users: p.store(), Signer: p.signer, Queue: p.queue, Clock: now,
 		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger,
 	},

@@ -138,6 +138,7 @@ var otherRoutes = []string{
 	"POST /heimdall/v1/install/first-owner",
 	"POST /heimdall/v1/password/forgot",
 	"POST /heimdall/v1/password/reset",
+	"POST /heimdall/v1/run-credentials/exchange",
 }
 
 // readsByNumber is the route of a page: a direct transaction is to it no transaction at all.

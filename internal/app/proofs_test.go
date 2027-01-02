@@ -40,64 +40,68 @@ const (
 
 // Every route that writes has its place here. A new one has none, and the test fails until somebody has thought about it.
 var proofs = map[string]string{
-	"POST /heimdall/v1/users":                              proof, // an account with a password that the caller knows
-	"PATCH /heimdall/v1/users/{id}":                        part,
-	"DELETE /heimdall/v1/users/{id}":                       takes,
-	"DELETE /heimdall/v1/users/{id}/sessions":              takes,
-	"DELETE /heimdall/v1/users/{id}/keys/{key}":            takes,
-	"DELETE /heimdall/v1/users/{id}/leaves/{leave}":        takes,
-	"POST /heimdall/v1/bots":                               proof,
-	"PATCH /heimdall/v1/bots/{id}":                         proof,
-	"DELETE /heimdall/v1/bots/{id}":                        takes,
-	"POST /heimdall/v1/bots/{id}/keys":                     proof,
-	"DELETE /heimdall/v1/bots/{id}/keys/{key}":             takes,
-	"POST /heimdall/v1/bots/{id}/code":                     proof,
-	"POST /heimdall/v1/bots/register":                      before, // the code and the signed statement are the proof
-	"POST /heimdall/v1/groups":                             takes,  // an empty group; people come in by PATCH users
-	"PATCH /heimdall/v1/groups/{id}":                       takes,  // the name; rights hang on the id
-	"DELETE /heimdall/v1/groups/{id}":                      takes,
-	"PUT /heimdall/v1/members/{id}":                        proof,
-	"DELETE /heimdall/v1/members/{id}":                     part, // giving up a role of one's own asks
-	"PUT /heimdall/v1/members/{id}/grants/{permission}":    proof,
-	"DELETE /heimdall/v1/members/{id}/grants/{permission}": takes,
-	"POST /heimdall/v1/members/transfer-owner":             proof,
-	"POST /heimdall/v1/providers":                          proof,
-	"PATCH /heimdall/v1/providers/{id}":                    proof,
-	"DELETE /heimdall/v1/providers/{id}":                   takes,
-	"POST /heimdall/v1/providers/{id}/test":                takes,
-	"POST /heimdall/v1/invites":                            proof, // with a role or without: it is an account either way
-	"DELETE /heimdall/v1/invites/{id}":                     takes,
-	"POST /heimdall/v1/clients":                            proof, // where codes and tokens are sent
-	"PATCH /heimdall/v1/clients/{id}":                      proof,
-	"DELETE /heimdall/v1/clients/{id}":                     takes,
-	"POST /heimdall/v1/clients/{id}/secret":                proof,
-	"POST /heimdall/v1/keys":                               proof,
-	"DELETE /heimdall/v1/keys/{id}":                        takes,
-	"DELETE /heimdall/v1/key-clients/{id}":                 takes,
-	"POST /heimdall/v1/signing-keys":                       proof,
-	"DELETE /heimdall/v1/signing-keys/{id}":                takes,
-	"PATCH /heimdall/v1/me":                                takes, // name, language
-	"DELETE /heimdall/v1/me":                               ownWay,
-	"POST /heimdall/v1/me/password":                        ownWay,
-	"POST /heimdall/v1/me/email":                           ownWay,
-	"POST /heimdall/v1/me/identities":                      ownWay,
-	"DELETE /heimdall/v1/me/identities/{id}":               ownWay,
-	"POST /heimdall/v1/me/keys":                            ownWay,
-	"DELETE /heimdall/v1/me/keys/{id}":                     takes,
-	"POST /heimdall/v1/me/leaves":                          ownWay,
-	"DELETE /heimdall/v1/me/leaves/{id}":                   takes,
-	"DELETE /heimdall/v1/me/sessions":                      takes,
-	"DELETE /heimdall/v1/me/sessions/{id}":                 takes,
-	"POST /heimdall/v1/me/passkeys/options":                ownWay,
-	"POST /heimdall/v1/me/passkeys":                        ownWay, // with the challenge of the options, which asks
-	"DELETE /heimdall/v1/me/passkeys/{id}":                 ownWay,
-	"POST /heimdall/v1/me/totp":                            ownWay,
-	"POST /heimdall/v1/me/totp/confirm":                    ownWay,
-	"DELETE /heimdall/v1/me/totp":                          ownWay,
-	"DELETE /heimdall/v1/me/totp/removal":                  takes, // it keeps a way to prove, and gives none
-	"POST /heimdall/v1/users/{id}/totp/removal":            proof, // it opens an account with one factor less
-	"DELETE /heimdall/v1/users/{id}/totp/removal":          takes,
-	"POST /heimdall/v1/me/proof":                           before,
+	"POST /heimdall/v1/users":                                    proof, // an account with a password that the caller knows
+	"PATCH /heimdall/v1/users/{id}":                              part,
+	"DELETE /heimdall/v1/users/{id}":                             takes,
+	"DELETE /heimdall/v1/users/{id}/sessions":                    takes,
+	"DELETE /heimdall/v1/users/{id}/keys/{key}":                  takes,
+	"DELETE /heimdall/v1/users/{id}/leaves/{leave}":              takes,
+	"POST /heimdall/v1/bots":                                     proof,
+	"PATCH /heimdall/v1/bots/{id}":                               proof,
+	"DELETE /heimdall/v1/bots/{id}":                              takes,
+	"POST /heimdall/v1/bots/{id}/keys":                           proof,
+	"DELETE /heimdall/v1/bots/{id}/keys/{key}":                   takes,
+	"POST /heimdall/v1/bots/{id}/registrations":                  proof,
+	"PUT /heimdall/v1/bots/{id}/registrations/{registration}":    proof,
+	"DELETE /heimdall/v1/bots/{id}/registrations/{registration}": proof,  // it takes away, and lets nobody stop the jobs of a whole system by an open browser
+	"POST /heimdall/v1/run-credentials/exchange":                 before, // the signed statement is the proof
+	"POST /heimdall/v1/bots/{id}/code":                           proof,
+	"POST /heimdall/v1/bots/register":                            before, // the code and the signed statement are the proof
+	"POST /heimdall/v1/groups":                                   takes,  // an empty group; people come in by PATCH users
+	"PATCH /heimdall/v1/groups/{id}":                             takes,  // the name; rights hang on the id
+	"DELETE /heimdall/v1/groups/{id}":                            takes,
+	"PUT /heimdall/v1/members/{id}":                              proof,
+	"DELETE /heimdall/v1/members/{id}":                           part, // giving up a role of one's own asks
+	"PUT /heimdall/v1/members/{id}/grants/{permission}":          proof,
+	"DELETE /heimdall/v1/members/{id}/grants/{permission}":       takes,
+	"POST /heimdall/v1/members/transfer-owner":                   proof,
+	"POST /heimdall/v1/providers":                                proof,
+	"PATCH /heimdall/v1/providers/{id}":                          proof,
+	"DELETE /heimdall/v1/providers/{id}":                         takes,
+	"POST /heimdall/v1/providers/{id}/test":                      takes,
+	"POST /heimdall/v1/invites":                                  proof, // with a role or without: it is an account either way
+	"DELETE /heimdall/v1/invites/{id}":                           takes,
+	"POST /heimdall/v1/clients":                                  proof, // where codes and tokens are sent
+	"PATCH /heimdall/v1/clients/{id}":                            proof,
+	"DELETE /heimdall/v1/clients/{id}":                           takes,
+	"POST /heimdall/v1/clients/{id}/secret":                      proof,
+	"POST /heimdall/v1/keys":                                     proof,
+	"DELETE /heimdall/v1/keys/{id}":                              takes,
+	"DELETE /heimdall/v1/key-clients/{id}":                       takes,
+	"POST /heimdall/v1/signing-keys":                             proof,
+	"DELETE /heimdall/v1/signing-keys/{id}":                      takes,
+	"PATCH /heimdall/v1/me":                                      takes, // name, language
+	"DELETE /heimdall/v1/me":                                     ownWay,
+	"POST /heimdall/v1/me/password":                              ownWay,
+	"POST /heimdall/v1/me/email":                                 ownWay,
+	"POST /heimdall/v1/me/identities":                            ownWay,
+	"DELETE /heimdall/v1/me/identities/{id}":                     ownWay,
+	"POST /heimdall/v1/me/keys":                                  ownWay,
+	"DELETE /heimdall/v1/me/keys/{id}":                           takes,
+	"POST /heimdall/v1/me/leaves":                                ownWay,
+	"DELETE /heimdall/v1/me/leaves/{id}":                         takes,
+	"DELETE /heimdall/v1/me/sessions":                            takes,
+	"DELETE /heimdall/v1/me/sessions/{id}":                       takes,
+	"POST /heimdall/v1/me/passkeys/options":                      ownWay,
+	"POST /heimdall/v1/me/passkeys":                              ownWay, // with the challenge of the options, which asks
+	"DELETE /heimdall/v1/me/passkeys/{id}":                       ownWay,
+	"POST /heimdall/v1/me/totp":                                  ownWay,
+	"POST /heimdall/v1/me/totp/confirm":                          ownWay,
+	"DELETE /heimdall/v1/me/totp":                                ownWay,
+	"DELETE /heimdall/v1/me/totp/removal":                        takes, // it keeps a way to prove, and gives none
+	"POST /heimdall/v1/users/{id}/totp/removal":                  proof, // it opens an account with one factor less
+	"DELETE /heimdall/v1/users/{id}/totp/removal":                takes,
+	"POST /heimdall/v1/me/proof":                                 before,
 }
 
 type routes struct {
@@ -160,7 +164,7 @@ func proofWorld(t *testing.T) routes {
 
 func at(pattern string) (method, path string) {
 	method, path, _ = strings.Cut(pattern, " ")
-	return method, strings.NewReplacer("{id}", ids.New("usr"), "{key}", ids.New("key"), "{leave}", ids.New("lev")).Replace(path)
+	return method, strings.NewReplacer("{id}", ids.New("usr"), "{key}", ids.New("key"), "{leave}", ids.New("lev"), "{registration}", ids.New("reg")).Replace(path)
 }
 
 func TestProofs(t *testing.T) {

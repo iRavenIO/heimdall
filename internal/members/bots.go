@@ -52,6 +52,7 @@ func (h *Handlers) botRoutes(rt *authz.Router) {
 	rt.Handle("POST /heimdall/v1/bots/{id}/keys", giving(h.addBotKey), person, httpx.Idempotent())
 	rt.Handle("DELETE /heimdall/v1/bots/{id}/keys/{key}", h.removeBotKey, person)
 	rt.Handle("POST /heimdall/v1/bots/{id}/code", giving(h.makeBotCode), person)
+	h.registrationRoutes(rt, person)
 	rt.Handle("POST "+registerPath, h.registerBotKey, authz.Rule{AllowAnonymous: true, AllowUser: true}, httpx.Rate("bot_register", 30))
 }
 

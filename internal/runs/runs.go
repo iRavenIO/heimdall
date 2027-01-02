@@ -138,7 +138,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	})
 	if err == nil && (account.Bot || in.Leave != "") {
-		err = h.stands(ctx, g, in.Scopes, now)
+		err = h.stands(ctx, g, in.Scopes, nil, now)
 	}
 	if err != nil {
 		return err
