@@ -34,6 +34,7 @@ db := store.Store{DB: conn, Tenant: tenant}
 - A read that decides who may do what is not read at level `None`. Only `Providers` is.
 - A condition of a write (a role, a limit, an unused invitation) is part of the statement, not a check before it.
 - A write sent twice changes no row the second time. Where the outcome matters, read it back.
+- What a route with `httpx.Idempotent` makes is written with `makes`, which ties the key of the request to the id. What is deleted is told to `Kept` first.
 - There is at most one owner. `TransferOwner` makes the old one admin first.
 - `Rehash` replaces only the hash that was checked, so that it cannot undo a new password.
 - Every row written carries the tenant.

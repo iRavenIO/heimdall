@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iRavenIO/odin/pkg/httpx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/rq"
 )
 
@@ -86,7 +88,7 @@ func (s Store) AppClients(ctx context.Context, id string) ([]AppClient, error) {
 // CreateClient makes a client while there are fewer than MostClients.
 func (s Store) CreateClient(ctx context.Context, actor string, c AppClient, secretHash string, now time.Time) (bool, error) {
 	at := now.UnixMilli()
-	return s.changed(ctx, rq.Stmt{
+	return s.made(ctx, "heimdall_client", c.ID, rq.Stmt{
 		SQL: `INSERT INTO heimdall_client (id, tenant_id, name, kind, secret_hash, redirect_uris, logout_uris,
 				allowed_origins, direct_signin, own_app, scopes, created_at, updated_at)
 			SELECT ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM heimdall_client) < ? AND ` + mayManage + ` AND ` + mayMark,
@@ -124,11 +126,23 @@ func (s Store) UpdateClient(ctx context.Context, actor string, c AppClient, secr
 
 // SetClientSecret replaces the secret of a confidential client.
 func (s Store) SetClientSecret(ctx context.Context, actor, id, secretHash string, now time.Time) (bool, error) {
-	return s.changed(ctx, rq.Stmt{
+	stmts := append([]rq.Stmt{{
 		SQL: `UPDATE heimdall_client SET secret_hash = ?, updated_at = ?, version = version + 1
 			WHERE id = ? AND kind = 'confidential' AND ` + openClient,
 		Args: []any{secretHash, now.UnixMilli(), id, actor},
-	})
+	}}, once.Made(ctx, id)...)
+	done, err := s.changed(ctx, stmts...)
+	if once.TakenOver(err) {
+		return false, httpx.InProgress()
+	}
+	if err != nil || done {
+		return done, err
+	}
+	// The client was there before, so its row does not tell whether this request wrote.
+	if none := once.Made(ctx, ""); len(none) > 0 {
+		_, err = s.DB.Exec(ctx, none...)
+	}
+	return false, err
 }
 
 // SwitchOffClient is the first step of a deletion: the client serves nothing while the rest is ended.

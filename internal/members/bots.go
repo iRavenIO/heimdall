@@ -25,6 +25,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -46,11 +47,11 @@ func (h *Handlers) botRoutes(rt *authz.Router) {
 	person := authz.Rule{AllowUser: true}
 	giving := h.Sessions.Giving
 	rt.Handle("GET /heimdall/v1/bots", h.listBots, person)
-	rt.Handle("POST /heimdall/v1/bots", giving(h.addBot), person)
+	rt.Handle("POST /heimdall/v1/bots", giving(h.addBot), person, httpx.Idempotent(), httpx.Body(maxUserBody))
 	rt.Handle("GET /heimdall/v1/bots/{id}", h.showBot, person)
 	rt.Handle("PATCH /heimdall/v1/bots/{id}", giving(h.changeBot), person)
 	rt.Handle("DELETE /heimdall/v1/bots/{id}", h.removeBot, person)
-	rt.Handle("POST /heimdall/v1/bots/{id}/keys", giving(h.addBotKey), person)
+	rt.Handle("POST /heimdall/v1/bots/{id}/keys", giving(h.addBotKey), person, httpx.Idempotent())
 	rt.Handle("DELETE /heimdall/v1/bots/{id}/keys/{key}", h.removeBotKey, person)
 	rt.Handle("POST /heimdall/v1/bots/{id}/code", giving(h.makeBotCode), person)
 	rt.Handle("POST "+registerPath, h.registerBotKey, authz.Rule{AllowAnonymous: true, AllowUser: true}, httpx.Rate("bot_register", 30))
@@ -251,6 +252,9 @@ func (h *Handlers) addBot(w http.ResponseWriter, r *http.Request) error {
 	if !admin && (in.Shared || !h.Settings.Bool(BotsOfPeople)) {
 		return errs.New("forbidden")
 	}
+	if id, ok := once.Found(ctx); ok {
+		return h.botAdded(ctx, w, byUser(c), id)
+	}
 	b := store.Bot{User: ids.New(domain.PrefixUser), Client: ids.New(domain.PrefixKeyClient), Status: domain.StatusActive, Attributes: "{}", Owner: c.User}
 	if in.Shared {
 		b.Owner = ""
@@ -278,9 +282,13 @@ func (h *Handlers) addBot(w http.ResponseWriter, r *http.Request) error {
 	if !made {
 		return errs.New("forbidden", map[string]any{"reason": "limit", "limit": most})
 	}
-	h.Sessions.Published().Refresh(ctx, b.User)
-	h.event(ctx, "odin.heimdall.user.created", byUser(c), map[string]any{"user": b.User, "kind": domain.KindBot})
-	return h.botNow(w, ctx, http.StatusCreated, b.User)
+	return h.botAdded(ctx, w, byUser(c), b.User)
+}
+
+func (h *Handlers) botAdded(ctx context.Context, w http.ResponseWriter, by queue.Actor, id string) error {
+	h.Sessions.Published().Refresh(ctx, id)
+	h.event(ctx, "odin.heimdall.user.created", by, map[string]any{"user": id, "kind": domain.KindBot})
+	return h.botNow(w, ctx, http.StatusCreated, id)
 }
 
 func (h *Handlers) botNow(w http.ResponseWriter, ctx context.Context, status int, id string) error {
@@ -450,6 +458,13 @@ func (h *Handlers) addBotKey(w http.ResponseWriter, r *http.Request) error {
 	b, c, err := h.living(r)
 	if err != nil {
 		return err
+	}
+	if id, ok := once.Found(r.Context()); ok {
+		k, has := b.Key(id)
+		if !has {
+			return errs.New("not_found")
+		}
+		return answerBot(w, http.StatusCreated, shownBotKey(k))
 	}
 	k, err := h.readBotKey(in.Key, in.Name)
 	if err != nil {

@@ -168,11 +168,7 @@ func (s Store) AddUser(ctx context.Context, u domain.User, hash, attributes stri
 	for _, g := range groups {
 		stmts = append(stmts, s.join(u.ID, g, at, made, u.ID))
 	}
-	res, err := s.DB.Exec(ctx, stmts...)
-	if err != nil {
-		return false, err
-	}
-	return len(res) > 0 && res[0].RowsAffected == 1, nil
+	return s.made(ctx, "heimdall_user", u.ID, stmts...)
 }
 
 // Change is what a PATCH of a user writes. Groups nil leaves them as they are.
@@ -319,7 +315,7 @@ func (s Store) GroupIDs(ctx context.Context) ([]string, error) {
 // CreateGroup makes a group while there are fewer than MostGroups and none has the name.
 func (s Store) CreateGroup(ctx context.Context, a Actor, id, name string, now time.Time) (bool, error) {
 	at := now.UnixMilli()
-	return s.changed(ctx, rq.Stmt{
+	return s.made(ctx, "heimdall_group", id, rq.Stmt{
 		SQL: `INSERT INTO heimdall_group (id, tenant_id, name, created_at, updated_at) SELECT ?, ?, ?, ?, ?
 			WHERE (SELECT COUNT(*) FROM heimdall_group) < ? AND (? = '' OR ` + mayManage + `) ON CONFLICT DO NOTHING`,
 		Args: []any{id, s.Tenant, name, at, at, MostGroups, a.Person, a.Person},
@@ -340,18 +336,12 @@ func (s Store) RenameGroup(ctx context.Context, a Actor, id, name string, now ti
 
 // DeleteGroup removes a group, its memberships and its rows in the tables of the providers, and returns who was in it.
 func (s Store) DeleteGroup(ctx context.Context, a Actor, id string) ([]string, error) {
-	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{SQL: `SELECT user_id FROM heimdall_group_member WHERE group_id = ?`,
-		Args: []any{id}})
+	members, err := s.texts(ctx, rq.Strong, `SELECT user_id FROM heimdall_group_member WHERE group_id = ?`, id)
 	if err != nil {
 		return nil, err
 	}
-	var members []string
-	for rows.Next() {
-		var u string
-		if err := rows.Scan(&u); err != nil {
-			return nil, err
-		}
-		members = append(members, u)
+	if err := s.forget(ctx, id); err != nil {
+		return nil, err
 	}
 	cond := ` AND (? = '' OR ` + mayManage + `)`
 	_, err = s.DB.Exec(ctx,

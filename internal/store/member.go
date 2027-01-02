@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/rq"
 )
 
@@ -112,7 +113,7 @@ func (s Store) Owner(ctx context.Context) (string, bool, error) {
 func (s Store) CreateOwner(ctx context.Context, u domain.User, hash string, now time.Time) (bool, error) {
 	at := now.UnixMilli()
 	made := `EXISTS (SELECT 1 FROM heimdall_user WHERE id = ?)`
-	_, err := s.DB.Exec(ctx,
+	_, err := s.makes(ctx, "heimdall_user", u.ID,
 		rq.Stmt{
 			SQL: `INSERT INTO heimdall_user (id, tenant_id, email, email_norm, email_verified_at, display_name, status,
 				created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, 'active', ?, ?
@@ -357,7 +358,7 @@ func (s Store) CreateInvite(ctx context.Context, actor string, i Invitation, tok
 		Args: []any{i.ID, s.Tenant, i.Email, i.Role, tokenHash, i.ExpiresAt.UnixMilli(), i.CreatedBy, i.CreatedAt.UnixMilli(),
 			i.Role, actor, actor, i.Role, actor},
 	}
-	if _, err := s.DB.Exec(ctx, stmt); err != nil {
+	if _, err := s.makes(ctx, "heimdall_invite", i.ID, stmt); err != nil {
 		return false, err
 	}
 	_, found, err := s.Invite(ctx, i.ID)
@@ -366,11 +367,23 @@ func (s Store) CreateInvite(ctx context.Context, actor string, i Invitation, tok
 
 // DeleteInvite removes an invitation, with the same condition on the actor as CreateInvite.
 func (s Store) DeleteInvite(ctx context.Context, actor, id string) error {
-	_, err := s.DB.Exec(ctx, rq.Stmt{
+	// The request that made it may be the one that takes it away again. Then it has made nothing, and has no answer yet.
+	undone := once.Made(ctx, "")
+	if len(undone) == 0 {
+		if err := s.forget(ctx, id); err != nil {
+			return err
+		}
+	}
+	_, err := s.DB.Exec(ctx, append([]rq.Stmt{{
 		SQL:  `DELETE FROM heimdall_invite WHERE id = ? AND (? = '' OR ` + mayManage + ` OR role IS NULL AND ` + isManager + `)`,
 		Args: []any{id, actor, actor, actor},
-	})
+	}}, undone...)...)
 	return err
+}
+
+// RenewInvite gives an invitation that nobody took another token. It reports whether it did.
+func (s Store) RenewInvite(ctx context.Context, id, tokenHash string) (bool, error) {
+	return s.changed(ctx, rq.Stmt{SQL: `UPDATE heimdall_invite SET token_hash = ? WHERE id = ? AND used_at IS NULL`, Args: []any{tokenHash, id}})
 }
 
 // Invite reads an invitation by its id.
