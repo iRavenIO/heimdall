@@ -248,6 +248,18 @@ func (s Store) NameClient(ctx context.Context, c store.AppClient, now time.Time)
 // made again tells of the same ends under the same ids.
 func (s Store) EndRun(ctx context.Context, service, run, parent string, now time.Time) ([]store.RunGrant, error) {
 	ended, err := s.Store.EndRun(ctx, service, run, parent, now)
+	s.tellEnded(ctx, ended)
+	return ended, err
+}
+
+// EndedRunsOf is as store.Store has it, and tells of the ends that it finds.
+func (s Store) EndedRunsOf(ctx context.Context, user, source string, now time.Time) ([]store.RunGrant, error) {
+	ended, err := s.Store.EndedRunsOf(ctx, user, source, now)
+	s.tellEnded(ctx, ended)
+	return ended, err
+}
+
+func (s Store) tellEnded(ctx context.Context, ended []store.RunGrant) {
 	var events []send.Event
 	for _, g := range ended {
 		e := s.event(ctx, CredentialEnded, to("run", g.Run, "user", g.User), text("service", g.Service))
@@ -255,7 +267,6 @@ func (s Store) EndRun(ctx context.Context, service, run, parent string, now time
 		events = append(events, e)
 	}
 	s.Ledger.after(ctx, events...)
-	return ended, err
 }
 
 // CreateSigner is as store.Store has it.

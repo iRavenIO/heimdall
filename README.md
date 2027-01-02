@@ -101,9 +101,26 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 | `odin.settings.read:huginn` | which settings of this product changed | a product |
 | `forseti.kinds.write:run` | the schema and the keys of this kind of document | a small letter, then small letters, digits and `_`, 32 in all |
 
+## While you are away
+
+A service gets the credential of a run with your access token. A run that starts by the clock has none. For that you give the service a leave:
+
+```http
+POST /heimdall/v1/me/leaves
+{"client": "kcl_...", "name": "sort-mail", "scopes": ["huginn.call", "muninn.user"], "until": "2027-06-30T00:00:00Z"}
+```
+
+- `client` is the service, or the id of a [bot](#bots). `name` says what may run, and `digest`, when you send it, in which version alone. `until` is at most a year ahead.
+- Only you make it, in an application of the installation and with a recent sign-in. Nobody makes one for somebody else.
+- The service sends the id as `leave` in place of `subject_token`, with the same `name` and `digest`, to `POST /heimdall/v1/run-credentials`. It gets the least of what it asks, what the leave holds and what its key may pass on. For a bot the last does not count. A leave never holds a right of your role.
+- `GET /heimdall/v1/me/leaves` shows each leave and when it was last used. `DELETE` ends it, and every credential from it within 5 seconds. An administrator does the same at `/heimdall/v1/users/{id}/leaves`.
+- When you are suspended or deleted, your leaves and your runs end. An account that is active again starts without leaves.
+
+A program that does not need your own things works better as a bot.
+
 ## Sending a request twice
 
-An answer can be lost on its way. Send the header `Idempotency-Key` with a word of your own, and send the same request again with the same word: within 24 hours nothing is made twice. It is for the routes that make an invitation, a key, a client or its secret, a provider, a user, a group, a bot or the key of a bot, and for the two that move the role of the owner.
+An answer can be lost on its way. Send the header `Idempotency-Key` with a word of your own, and send the same request again with the same word: within 24 hours nothing is made twice. It is for the routes that make an invitation, a key, a client or its secret, a provider, a user, a group, a leave, a bot or the key of a bot, and for the two that move the role of the owner.
 
 - **The same answer** comes back, also when Heimdall stopped before it could answer.
 - **A secret is shown once.** For a key, a client and a new secret, the repeat gets `409 idempotency_conflict` with the reason `answer_shown_once` and the id of what is there. Remove that and make a new one with a new word.
@@ -164,6 +181,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.key.created`, `.revoked` | a key is made or revoked | `key`, `by`, and `client` when it has one |
 | `odin.heimdall.signing_key.created`, `.ended` | a [signing key](docs/signing-keys.md) is made or ended | `key`, `by` |
 | `odin.heimdall.key_client.created`, `.removed` | a [key client](internal/keys/README.md#key-clients) is made or removed | `client`, `by` |
+| `odin.heimdall.leave.created`, `.used`, `.ended` | a person gives a [leave](#while-you-are-away); a service uses it for the first time; it is taken back. Not told when it ends with its time or with the account | `user`, `leave`; `client` when made, `service` when used, `by` when ended |
 | `odin.heimdall.config.changed` | a provider or an application changes | `kind`, `id`; `by`, unless the file of the deployment did it; `scopes` and `own_app` when they change |
 | `odin.heimdall.token.attrs_dropped` | a token is too long for the attributes | `user` |
 
@@ -185,6 +203,8 @@ An identity that a signed-in user adds to their own account is not told as joine
 | `signin_setting.changed` | before and after | the provider or the application, and what was done to it |
 | `credential.given` | before and after | the run, for whom, by which service, the scopes, the end |
 | `credential.ended` | after | the run and the user |
+| `leave.given` | before and after | the leave, the person, for whom, the scopes, the end |
+| `leave.used`, `leave.ended` | after; `leave.used` for the first time only | the leave and the person |
 | `signing_key.created`, `signing_key.ended` | before and after | the key, its owner, its use, its end |
 
 - No record holds an address, a name of a person, a password, a token or a secret. A list of more than 64 entries is told by its length.

@@ -51,6 +51,7 @@ type Accounts interface {
 	UserKeys(ctx context.Context, user string) ([]domain.UserKey, error)
 	LiveKeysOf(ctx context.Context, user string, now time.Time) ([]store.LiveKey, error)
 	SignersOf(ctx context.Context, owner string) ([]store.Signer, error)
+	EndedRunsOf(ctx context.Context, user, source string, now time.Time) ([]store.RunGrant, error)
 }
 
 func (h *Handlers) accountRoutes(handle func(pattern string, f func(http.ResponseWriter, *http.Request) error)) {

@@ -15,8 +15,6 @@ import (
 
 	"github.com/iRavenIO/heimdall/internal/bots"
 	"github.com/iRavenIO/heimdall/internal/domain"
-	"github.com/iRavenIO/heimdall/internal/publish"
-	"github.com/iRavenIO/heimdall/internal/runs"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/authz"
@@ -394,23 +392,12 @@ func (h *Handlers) changeBot(w http.ResponseWriter, r *http.Request) error {
 	if !written {
 		return errs.New("version_conflict")
 	}
-	// Also when this change ends nothing: an end that broke off is then done by the next change.
-	if before.Turn = b.Turn - 1; b.Turn > 0 {
-		if err := h.endBot(ctx, before); err != nil {
-			return err
-		}
+	// Also when this change ends nothing: what an earlier one could not finish is finished then.
+	if err := h.steps().WithdrawRuns(ctx, b.User, ""); err != nil {
+		return err
 	}
 	h.event(ctx, "odin.heimdall.user.updated", byUser(c), map[string]any{"user": b.User, "fields": []string{"bot"}})
 	return h.botNow(w, ctx, http.StatusOK, b.User)
-}
-
-// endBot ends every credential that the bot got with its keys.
-func (h *Handlers) endBot(ctx context.Context, b store.Bot) error {
-	keys := make([]string, len(b.Keys))
-	for i, k := range b.Keys {
-		keys[i] = k.ID
-	}
-	return runs.EndBot(ctx, h.Store, publish.Run{Cache: h.Cache}, b, h.Clock.Now(), keys...)
 }
 
 // removeBot goes the way of a user's deletion, so that every product deletes what it keeps for the bot.
@@ -421,9 +408,6 @@ func (h *Handlers) removeBot(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx, cancel := sess.Finish(r.Context())
 	defer cancel()
-	if err := h.endBot(ctx, b); err != nil {
-		return err
-	}
 	// The right to it was judged above. The statement is that of an account which deletes itself.
 	if err := h.steps().Delete(ctx, b.User, byUser(c), func(ctx context.Context) (bool, error) {
 		return h.Store.DeleteUser(ctx, b.User, store.Actor{}, nil, h.Clock.Now())
@@ -495,7 +479,7 @@ func (h *Handlers) removeBotKey(w http.ResponseWriter, r *http.Request) error {
 	if !gone {
 		return errs.New("not_found")
 	}
-	if err := runs.EndBot(ctx, h.Store, publish.Run{Cache: h.Cache}, b, h.Clock.Now(), key); err != nil {
+	if err := h.steps().WithdrawRuns(ctx, b.User, key); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)

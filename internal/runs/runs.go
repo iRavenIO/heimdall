@@ -24,6 +24,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/queue"
 )
 
 const (
@@ -44,6 +45,7 @@ type Handlers struct {
 	}
 	Verifier *credential.Verifier
 	Settings interface{ Int(name string) int64 }
+	Queue    queue.Publisher
 	Clock    clock.Clock
 	BaseURL  string
 	Tenant   string
@@ -63,8 +65,10 @@ type request struct {
 	Minutes int      `json:"minutes"`
 	// Subject is the access token of the user, or the credential of the same run to have a new one.
 	Subject string `json:"subject_token"`
-	Name    string `json:"name"`
-	Digest  string `json:"digest"`
+	// Leave is what the user allowed before, in place of Subject.
+	Leave  string `json:"leave"`
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
 }
 
 func (in request) check() error {
@@ -106,9 +110,12 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	g := store.RunGrant{ID: ids.New(domain.PrefixRunGrant), Run: in.Run, Expires: now.Add(time.Duration(in.Minutes) * time.Minute)}
 	claim := credential.RunClaim{ID: in.Run, Name: in.Name, Digest: in.Digest}
 	var err error
-	if c := credential.From(ctx); c.Kind == credential.Run {
+	switch c := credential.From(ctx); {
+	case in.Leave != "":
+		in.Scopes, err = h.byLeave(ctx, c, in, &g, now)
+	case c.Kind == credential.Run:
 		err = h.child(ctx, c, in, &g, &claim)
-	} else {
+	default:
 		in.Scopes, err = h.first(ctx, c, in, &g, now)
 	}
 	if err != nil {
@@ -122,23 +129,33 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		return errs.New("forbidden")
 	}
 	given := ledger.Credential{Run: g.Run, Service: g.Service, User: g.User, Parent: claim.Parent, Scopes: in.Scopes, Ends: g.Expires}
+	if in.Leave != "" {
+		given.Leave = g.Source
+	}
+	life := g.Expires.Sub(now).Truncate(time.Second)
 	err = h.Ledger.Given(ctx, given, func() error {
 		g, err = h.keep(ctx, g, now)
 		return err
 	})
+	if err == nil && (account.Bot || in.Leave != "") {
+		err = h.stands(ctx, g, in.Scopes, now)
+	}
 	if err != nil {
 		return err
+	}
+	if in.Leave != "" {
+		h.leaveUsed(ctx, g, now)
 	}
 	claim.Service, claim.Grant = g.Service, g.ID
 	token, err := h.Signer.Sign(jwt.MapClaims{
 		"iss": strings.TrimRight(h.BaseURL, "/") + "/heimdall", "sub": g.User, "tid": h.Tenant, "aud": []string{"odin"},
-		"iat": now.Unix(), "exp": now.Add(time.Duration(in.Minutes) * time.Minute).Unix(), "run": claim, "scope": strings.Join(in.Scopes, " "),
+		"iat": now.Unix(), "exp": now.Add(life).Unix(), "run": claim, "scope": strings.Join(in.Scopes, " "),
 	})
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	return httpx.JSON(w, http.StatusCreated, map[string]any{"token": token, "run": g.Run, "scopes": in.Scopes, "expires_in": in.Minutes * 60})
+	return httpx.JSON(w, http.StatusCreated, map[string]any{"token": token, "run": g.Run, "scopes": in.Scopes, "expires_in": int(life / time.Second)})
 }
 
 // first judges the request of a service for a run of its own, and returns the scopes that the run gets: what is asked, as far as
@@ -160,12 +177,16 @@ func (h *Handlers) first(ctx context.Context, c credential.Caller, in request, g
 	}
 	g.Service, g.User, g.Shown = c.Client, subject.User, now
 	may := domain.PassedOn(c.Scopes)
-	bot, err := h.ofBot(ctx, subject)
+	bot, key, isBot, err := h.ofBot(ctx, subject)
 	if err != nil {
 		return nil, err
 	}
+	if isBot { // what it may do now, also for a run that was begun when it might do more
+		in.Scopes = within(in.Scopes, bot.Scopes)
+	}
 	switch {
-	case bot:
+	case key != "":
+		g.Source = key
 		in.Scopes = within(in.Scopes, subject.Scopes)
 	case subject.Kind == credential.User && !subject.App:
 	case subject.Kind == credential.User:
@@ -176,10 +197,11 @@ func (h *Handlers) first(ctx context.Context, c credential.Caller, in request, g
 		if err != nil {
 			return nil, err
 		}
-		if !found || old.User != subject.User || now.Sub(old.Shown) > renewedFor {
+		// One that came from a leave asks with the leave again.
+		if !found || old.User != subject.User || ids.Valid(old.Source, domain.PrefixLeave) || now.Sub(old.Shown) > renewedFor {
 			return nil, errs.New("invalid_grant")
 		}
-		g.Shown = old.Shown
+		g.Shown, g.Source = old.Shown, old.Source
 		in.Scopes = within(in.Scopes, subject.Scopes)
 	default:
 		return nil, errs.New("invalid_grant")
@@ -215,7 +237,7 @@ func (h *Handlers) child(ctx context.Context, c credential.Caller, in request, g
 	if g.Expires.After(parent.Expires) {
 		return httpx.Invalid("minutes")
 	}
-	g.Service, g.User, g.Parent, g.Shown = c.Run.Service, c.User, parent.ID, parent.Shown
+	g.Service, g.User, g.Parent, g.Source, g.Shown = c.Run.Service, c.User, parent.ID, parent.Source, parent.Shown
 	claim.Parent, claim.ParentGrant = c.Run.ID, parent.ID
 	return nil
 }
@@ -235,7 +257,7 @@ func (h *Handlers) keep(ctx context.Context, want store.RunGrant, now time.Time)
 		return g, errs.New("invalid_request", map[string]any{"field": "run", "limit": most})
 	case !found:
 		return g, errs.New("version_conflict") // ended at this moment
-	case g.User != want.User || g.Parent != want.Parent:
+	case g.User != want.User || g.Parent != want.Parent || g.Source != want.Source:
 		return g, errs.New("in_use")
 	case g.Expires.Before(want.Expires):
 		return g, errs.New("invalid_token") // the parent was ended at this moment
@@ -280,17 +302,18 @@ func (h *Handlers) end(w http.ResponseWriter, r *http.Request) error {
 	case c.Kind != credential.Key || c.Client == "" || c.User != "":
 		return errs.New("forbidden")
 	}
-	ended, err := h.Store.EndRun(ctx, service, run, parent, h.Clock.Now())
-	if err != nil {
-		return err
-	}
-	for _, g := range ended {
-		err = errors.Join(err, h.Records.Remove(ctx, g.Service, g.Run))
-	}
-	if err != nil {
+	if err := h.endRun(ctx, service, run, parent, h.Clock.Now()); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
+}
+
+func (h *Handlers) endRun(ctx context.Context, service, run, parent string, now time.Time) error {
+	ended, err := h.Store.EndRun(ctx, service, run, parent, now)
+	for _, g := range ended {
+		err = errors.Join(err, h.Records.Remove(ctx, g.Service, g.Run))
+	}
+	return err
 }
 
 // Upkeep writes the entries again that the cache has lost, takes those of ended runs away again, and forgets old rows. It runs

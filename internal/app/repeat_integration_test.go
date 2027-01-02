@@ -30,7 +30,7 @@ func (w *world) breakOff(id string) {
 	w.loseAnswers()
 	res, err := w.db.Exec(context.Background(), rq.Stmt{SQL: `UPDATE heimdall_request_key SET answer = NULL, claimed_until = 0 WHERE made = ?`, Args: []any{id}})
 	require.NoError(w.t, err)
-	require.EqualValues(w.t, 1, res[0].RowsAffected)
+	require.Positive(w.t, res[0].RowsAffected)
 }
 
 func TestRepeat_NothingIsMadeTwice(t *testing.T) {

@@ -61,6 +61,8 @@ func (h *Handlers) userRoutes(rt *authz.Router) {
 	rt.Handle("POST /heimdall/v1/users/{id}/totp/removal", h.Sessions.Giving(h.askTOTPOff), write)
 	rt.Handle("DELETE /heimdall/v1/users/{id}/totp/removal", h.stopTOTPOff, write)
 	rt.Handle("DELETE /heimdall/v1/users/{id}/keys/{key}", h.revokeUserKey, write)
+	rt.Handle("GET /heimdall/v1/users/{id}/leaves", h.userLeaves, read)
+	rt.Handle("DELETE /heimdall/v1/users/{id}/leaves/{leave}", h.endUserLeave, write)
 	rt.Handle("GET /heimdall/v1/user-attributes", h.described, read)
 	rt.Handle("GET /heimdall/v1/groups", h.listGroups, read)
 	rt.Handle("POST /heimdall/v1/groups", h.addGroup, groups, httpx.Idempotent())
@@ -560,6 +562,9 @@ func (h *Handlers) suspended(ctx context.Context, id string) error {
 		return err
 	}
 	if err := h.steps().WithdrawKeys(ctx, id); err != nil {
+		return err
+	}
+	if err := h.steps().WithdrawRuns(ctx, id, ""); err != nil {
 		return err
 	}
 	return h.Records.Remove(ctx, id)

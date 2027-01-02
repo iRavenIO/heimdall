@@ -22,7 +22,7 @@ The service `members`: the roles of the panel's members, the transfer of the own
 
 ## Depends on
 
-`store`, `sess`, `mailreq`, `domain`, `account`, `keys`, `publish`, `txn`, `bots`, `runs`. `app` imports it.
+`store`, `sess`, `mailreq`, `domain`, `account`, `keys`, `publish`, `txn`, `bots`. `app` imports it.
 
 ## Rules
 

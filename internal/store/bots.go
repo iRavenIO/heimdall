@@ -160,6 +160,9 @@ func (s Store) ChangeBot(ctx context.Context, b Bot, person string, now time.Tim
 	if b.Owner != "" {
 		owner = b.Owner
 	}
+	// A count that moves ends every run of the bot.
+	stmts = append(stmts, rq.Stmt{SQL: `UPDATE heimdall_run_grant SET ended_at = ? WHERE (user_id = ? OR service = ` + clientOfBot + `) AND ended_at IS NULL
+		AND (SELECT turn FROM heimdall_bot WHERE user_id = ?) <> ? AND ` + cond, Args: append([]any{at, b.User, b.User, b.User, b.Turn}, args...)})
 	// The version moves before the owner does: with another owner the condition would no longer hold.
 	stmts = append(stmts,
 		rq.Stmt{SQL: `UPDATE heimdall_bot SET purpose = ?, scopes = ?, turn = ? WHERE user_id = ? AND ` + cond, Args: append([]any{b.Purpose, listText(b.Scopes), b.Turn, b.User}, args...)},
@@ -191,13 +194,18 @@ func (s Store) AddBotKey(ctx context.Context, bot string, k BotKey, person strin
 	return s.made(ctx, "heimdall_bot_key", k.ID, s.newBotKey(bot, k, person, room+` AND `+mayBot, append(roomArgs(bot, k.Thumbprint), mayBotArgs(person, bot)...)...))
 }
 
-// RevokeBotKey takes a key back. It reports whether the bot had the key and has it no more, so it is safe to repeat.
+// RevokeBotKey takes a key back, and ends the runs that came from it, with every run that the bot began by a leave. It reports whether the bot had the key and has it no more, so it is safe to repeat.
 func (s Store) RevokeBotKey(ctx context.Context, bot, key, person string, now time.Time) (bool, error) {
-	if _, err := s.DB.Exec(ctx, rq.Stmt{SQL: `UPDATE heimdall_bot_key SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND ` + mayBot,
-		Args: append([]any{now.UnixMilli(), key, bot}, mayBotArgs(person, bot)...)}); err != nil {
+	const revoked = ` FROM heimdall_bot_key WHERE id = ? AND user_id = ? AND revoked_at IS NOT NULL`
+	at := now.UnixMilli()
+	if _, err := s.DB.Exec(ctx,
+		rq.Stmt{SQL: `UPDATE heimdall_bot_key SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND ` + mayBot,
+			Args: append([]any{at, key, bot}, mayBotArgs(person, bot)...)},
+		rq.Stmt{SQL: `UPDATE heimdall_run_grant SET ended_at = ? WHERE (user_id = ? AND source = ? OR service = ` + clientOfBot + ` AND user_id <> ?) AND ended_at IS NULL
+			AND EXISTS (SELECT 1` + revoked + `)`, Args: []any{at, bot, key, bot, bot, key, bot}}); err != nil {
 		return false, err
 	}
-	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{SQL: `SELECT 1 FROM heimdall_bot_key WHERE id = ? AND user_id = ? AND revoked_at IS NOT NULL`, Args: []any{key, bot}})
+	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{SQL: `SELECT 1` + revoked, Args: []any{key, bot}})
 	return err == nil && rows.Next(), err
 }
 
