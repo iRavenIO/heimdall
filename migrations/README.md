@@ -17,6 +17,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0011_totp_off.sql` | a time-based code that waits to be taken off: when it goes, and who asked |
 | `0012_provider_groups.sql` | groups from a provider's claim: the claim's name, the table of the provider (`heimdall_provider_group`), and where a membership came from (`source`) |
 | `0013_run_grants.sql` | the grants of runs: for whom a run calls, and until when |
+| `0014_bots.sql` | bots: the kind of a user, whose a bot is and what it may do, its public keys, and the codes with which a program registers one |
 
 ## Use
 

@@ -246,7 +246,8 @@ func (m *Manager) begin(ctx context.Context, in New) (string, session, domain.Ac
 	if err != nil {
 		return "", session{}, account, err
 	}
-	if !found || account.Status != domain.StatusActive {
+	// A bot is no person and has no session, whatever way in somebody found for it.
+	if !found || account.Bot || account.Status != domain.StatusActive {
 		return "", session{}, account, errs.New("invalid_credentials")
 	}
 	// A sign-in that began before the user's sessions were ended, by a new password for one, makes no session.

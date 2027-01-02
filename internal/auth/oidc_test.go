@@ -251,7 +251,7 @@ func TestDiscovery(t *testing.T) {
 		require.Equal(t, f.base+"/heimdall"+path, a.text(name), name)
 	}
 	for name, want := range map[string][]any{
-		"response_types_supported": {"code"}, "grant_types_supported": {"authorization_code", "refresh_token"},
+		"response_types_supported": {"code"}, "grant_types_supported": {"authorization_code", "refresh_token", "client_credentials"},
 		"subject_types_supported": {"public"}, "id_token_signing_alg_values_supported": {"ES256"},
 		"code_challenge_methods_supported":      {"S256"},
 		"scopes_supported":                      {"openid", "email", "profile", "offline_access", "huginn.call", "muninn.user", "forseti.effective", "brokkr.index", "bifrost.call", "bifrost.catalogue.read"},

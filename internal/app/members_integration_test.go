@@ -60,11 +60,14 @@ const (
 	ownerChanged = "odin.heimdall.owner.changed"
 )
 
-type values struct{ mail, names, rights, given, uses atomic.Value }
+type values struct {
+	mail, names, rights, given, uses atomic.Value
+	bots                             atomic.Bool
+}
 
 func (v *values) Int(name string) int64 {
 	return map[string]int64{"heimdall.token.access_minutes": 60, "heimdall.session.max_days": 30,
-		"heimdall.session.idle_days": 14, "heimdall.invite.days": 7, "heimdall.run.max_children": 100}[name]
+		"heimdall.session.idle_days": 14, "heimdall.invite.days": 7, "heimdall.run.max_children": 100, members.BotsEach: 3}[name]
 }
 func (v *values) Text(name string) string {
 	if name == "odin.resource.mail.host" {
@@ -73,7 +76,7 @@ func (v *values) Text(name string) string {
 	}
 	return ""
 }
-func (v *values) Bool(string) bool { return false }
+func (v *values) Bool(name string) bool { return name == members.BotsOfPeople && v.bots.Load() }
 func (v *values) List(name string) []string {
 	if name == "heimdall.token.attribute_names" {
 		s, _ := v.names.Load().([]string)
@@ -198,6 +201,7 @@ func newWorld(t *testing.T) *world {
 	w.runs = &runs.Handlers{Ledger: told, Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
 		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
 	w.runs.Register(a)
+	w.auth.Bots, w.auth.BotTokens = w.store, w.runs
 	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,
@@ -209,7 +213,7 @@ func newWorld(t *testing.T) *world {
 		if strings.HasPrefix(r.URL.Path, "/heimdall/v1/members") || strings.HasPrefix(r.URL.Path, "/heimdall/v1/invites") ||
 			strings.HasPrefix(r.URL.Path, "/heimdall/v1/providers") ||
 			strings.HasPrefix(r.URL.Path, "/heimdall/v1/user") || strings.HasPrefix(r.URL.Path, "/heimdall/v1/groups") ||
-			strings.HasPrefix(r.URL.Path, "/heimdall/v1/clients") {
+			strings.HasPrefix(r.URL.Path, "/heimdall/v1/clients") || strings.HasPrefix(r.URL.Path, "/heimdall/v1/bots") {
 			m.Public().ServeHTTP(rw, r)
 			return
 		}

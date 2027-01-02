@@ -45,6 +45,10 @@ type Handlers struct {
 	Ledger   ledger.Ledger
 	SSO      *sso.Flow
 
+	// What the bots need to sign in.
+	Bots      Bots
+	BotTokens BotTokens
+
 	// What signing in needs.
 	Users    Users
 	Txns     *txn.Manager

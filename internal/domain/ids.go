@@ -14,6 +14,7 @@ const (
 	PrefixKey        = "key"
 	PrefixKeyClient  = "kcl" // what a key belongs to; it signs nobody in
 	PrefixRunGrant   = "rgr" // what one run may do for a user
+	PrefixBotKey     = "bky" // the public key of a bot
 	PrefixSigningKey = "sgk"
 	PrefixSignIn     = "txn" // a sign-in transaction
 )

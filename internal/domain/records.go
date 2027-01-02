@@ -12,6 +12,7 @@ type SigningKey struct {
 // Account is what a session needs to know of a user.
 type Account struct {
 	Status string
+	Bot    bool
 	Role   string // empty for a user who is no member
 	// RoleEnds is when the role ends, in milliseconds. 0 is never. Grants are what this one member holds beside the role.
 	// Held says what both give at a moment.
@@ -31,8 +32,12 @@ type UserAccount struct {
 	Account
 }
 
-// StatusActive is the status of a user who may sign in.
-const StatusActive = "active"
+// The status of a user. Only an active one may sign in.
+const (
+	StatusActive    = "active"
+	StatusSuspended = "suspended"
+	StatusDeleted   = "deleted"
+)
 
 // Client is what the token route needs to know of a client.
 type Client struct {
@@ -63,6 +68,7 @@ func (c Client) Allowed() []string {
 type User struct {
 	ID, Email, EmailNorm, DisplayName, Locale, Status string
 	Verified                                          bool // the address is verified
+	Bot                                               bool // a program, which has no address
 }
 
 // SignInClient is what a sign-in needs to know of a client.

@@ -29,6 +29,9 @@ func TestSettings_MatchSpec(t *testing.T) {
 	add("heimdall.session.idle_days", "number", 14, n(1), n(365))
 	add("heimdall.invite.days", "number", 7, n(1), n(30))
 	add("heimdall.keys.user_keys", "bool", true, nil, nil)
+	add("heimdall.bots.people", "bool", false, nil, nil)
+	add("heimdall.bots.per_person", "number", 20, n(1), n(1000))
+	add("heimdall.bots.addresses", "bool", false, nil, nil)
 
 	// Whoever writes it lets an app use the passkeys of everybody. Without a role an admin could.
 	want["heimdall.apps.apple"] = settings.Def{Name: "heimdall.apps.apple", Type: "list", Default: []string{},

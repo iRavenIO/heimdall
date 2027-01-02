@@ -132,7 +132,8 @@ func (h *Handlers) targetOf(r *http.Request, narrow bool) (store.Member, store.A
 	if err != nil {
 		return store.Member{}, a, by, err
 	}
-	if !found || u.Status == "deleted" {
+	// A bot is changed by the routes for bots, which keep its owner and its rights.
+	if !found || u.Bot || u.Status == "deleted" {
 		return store.Member{}, a, by, errs.New("not_found")
 	}
 	may, err := h.Store.May(ctx, a, id)
@@ -147,13 +148,15 @@ func (h *Handlers) targetOf(r *http.Request, narrow bool) (store.Member, store.A
 }
 
 func readFilter(q url.Values) (store.Filter, error) {
-	f := store.Filter{Prefix: q.Get("q"), Status: q.Get("status"), Group: q.Get("group"), Role: q.Get("role"),
+	f := store.Filter{Prefix: q.Get("q"), Status: q.Get("status"), Group: q.Get("group"), Role: q.Get("role"), Kind: q.Get("kind"),
 		Attrs: map[string]string{}}
 	switch {
 	case !utf8.ValidString(f.Prefix) || len(f.Prefix) > 254:
 		return f, httpx.Invalid("q")
 	case f.Status != "" && f.Status != "active" && f.Status != "suspended" && f.Status != "deleted":
 		return f, httpx.Invalid("status")
+	case f.Kind != "" && f.Kind != domain.KindPerson && f.Kind != domain.KindBot:
+		return f, httpx.Invalid("kind")
 	case f.Role != "" && domain.Rank(f.Role) == 0:
 		return f, httpx.Invalid("role")
 	}
@@ -314,7 +317,7 @@ func (h *Handlers) addUser(w http.ResponseWriter, r *http.Request) error {
 		logx.Event(ctx, "mail_record.not_written", logx.ID(u.ID))
 	}
 	h.Sessions.Published().Refresh(ctx, u.ID)
-	h.event(ctx, "odin.heimdall.user.created", by, map[string]any{"user": u.ID})
+	h.event(ctx, "odin.heimdall.user.created", by, map[string]any{"user": u.ID, "kind": domain.KindPerson})
 	// One without a password sets one by a link, as after a forgotten one.
 	if hash == "" && h.Settings.Text(mailHost) != "" {
 		if err := h.invitePerson(ctx, by, u.ID); err != nil {
@@ -558,7 +561,7 @@ func (h *Handlers) removeUser(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !found {
+	if !found || u.Bot {
 		return errs.New("not_found")
 	}
 	may, err := h.Store.May(ctx, a, id)

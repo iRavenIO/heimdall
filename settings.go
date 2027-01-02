@@ -43,6 +43,10 @@ func Settings() *settings.Set {
 		number("heimdall.session.idle_days", 14, 1, 365),
 		number("heimdall.invite.days", 7, 1, 30),
 		flag("heimdall.keys.user_keys", true),
+		// Whether a person without a role may make bots, how many, and whether a key shows from where it was last used.
+		flag("heimdall.bots.people", false),
+		number("heimdall.bots.per_person", 20, 1, 1000),
+		flag("heimdall.bots.addresses", false),
 		{Name: "heimdall.apps.apple", Type: "list", Default: []string{}, MaxItems: 10, WriteRole: "owner"},
 		{Name: domain.ManagerRights, Type: "list", Default: []string{}, Format: "manager_right", MaxItems: 20, WriteRole: "owner"},
 		{Name: domain.GivenRoles, Type: "list", Default: []string{"admin", "developer", "reader", "manager", "auditor"},

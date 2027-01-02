@@ -34,6 +34,7 @@ const (
 
 // Settings reads Heimdall's settings.
 type Settings interface {
+	Bool(name string) bool
 	Int(name string) int64
 	Text(name string) string
 	List(name string) []string
@@ -73,6 +74,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	invite := authz.Rule{Permission: usersCreate}
 	h.userRoutes(rt)
 	h.clientRoutes(rt)
+	h.botRoutes(rt)
 	rt.Handle("GET /heimdall/v1/members", h.list, read)
 	// Any person signed in to a first-party page: the rule refuses every key and every application.
 	rt.Handle("GET /heimdall/v1/members/{user}/card", h.card, authz.Rule{AllowUser: true}, httpx.Rate("member_card", 60))

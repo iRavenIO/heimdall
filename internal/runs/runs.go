@@ -160,7 +160,13 @@ func (h *Handlers) first(ctx context.Context, c credential.Caller, in request, g
 	}
 	g.Service, g.User, g.Shown = c.Client, subject.User, now
 	may := domain.PassedOn(c.Scopes)
+	bot, err := h.ofBot(ctx, subject)
+	if err != nil {
+		return nil, err
+	}
 	switch {
+	case bot:
+		in.Scopes = within(in.Scopes, subject.Scopes)
 	case subject.Kind == credential.User && !subject.App:
 	case subject.Kind == credential.User:
 		may = slices.DeleteFunc(may, func(s string) bool { return !slices.Contains(subject.Scopes, s) })
@@ -174,7 +180,7 @@ func (h *Handlers) first(ctx context.Context, c credential.Caller, in request, g
 			return nil, errs.New("invalid_grant")
 		}
 		g.Shown = old.Shown
-		in.Scopes = slices.DeleteFunc(in.Scopes, func(s string) bool { return !domain.Covers(subject.Scopes, s) })
+		in.Scopes = within(in.Scopes, subject.Scopes)
 	default:
 		return nil, errs.New("invalid_grant")
 	}

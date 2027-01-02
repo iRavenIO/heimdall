@@ -32,6 +32,9 @@ var (
 	VerificationMails = Limit{"verify_mail", 3, time.Hour}
 	// Passwords given with one verification link.
 	LinkPasswords = Limit{"verify_password", 5, 24 * time.Hour}
+	// Of bots from one network, and the refused ones of one bot from one network.
+	BotSignIns  = Limit{"bot_signin", 600, time.Minute}
+	BotRefusals = Limit{"bot_refused", 10, 15 * time.Minute}
 )
 
 // WrongPasswordsAnywhere is how many wrong passwords block an address whatever network they come from.

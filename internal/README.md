@@ -6,6 +6,7 @@ All Go code of Heimdall except the program and the settings. Go lets no other mo
 |---|---|
 | [`app`](app/README.md) | starts the services and joins the parts |
 | [`auth`](auth/README.md) | the routes of the service `auth`: sign-in, registration, OpenID Connect |
+| [`bots`](bots/README.md) | the public keys of bots and the statements they sign |
 | [`members`](members/README.md) | the routes of the service `members`: roles and invitations |
 | [`keys`](keys/README.md) | the routes and upkeep of the service `keys` |
 | [`signers`](signers/README.md) | signing keys: their routes and upkeep, in the service `keys` |

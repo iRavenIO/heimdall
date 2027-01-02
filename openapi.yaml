@@ -39,7 +39,7 @@ paths:
               properties:
                 grant_type:
                   type: string
-                  enum: [authorization_code, refresh_token]
+                  enum: [authorization_code, refresh_token, client_credentials]
                 scope:
                   type: string
                   description: With refresh_token. Less than was granted, for this access token only; more is invalid_scope.
@@ -63,6 +63,16 @@ paths:
                   type: string
                 client_secret:
                   type: string
+                client_assertion_type:
+                  type: string
+                  enum: ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]
+                client_assertion:
+                  type: string
+                  description: >-
+                    With client_credentials, by which a bot signs in (RFC 7523). A JWT signed with a key of the bot (EdDSA with Ed25519, or
+                    ES256). iss and sub are the id of the bot, aud is the address of this route, exp is at most 60 seconds after iat, and jti
+                    is used once. kid may name the key. The answer has an access token of 15 minutes and nothing to renew it with: the bot
+                    signs in again. With scope, less than the bot holds.
       responses:
         "200":
           description: >-
@@ -2152,6 +2162,7 @@ paths:
         - { name: status, in: query, schema: { type: string } }
         - { name: group, in: query, schema: { type: string } }
         - { name: role, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [person, bot], default: person } }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: string } }
       responses:
@@ -2461,6 +2472,258 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots:
+    get:
+      operationId: listBots
+      summary: "The bots of the caller, the newest first. An owner or administrator may ask for those of the administrators, or for all."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: of, in: query, schema: { type: string, enum: [administrators, all] } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [bots, next_cursor], properties: { bots: { type: array, items: { $ref: "#/components/schemas/Bot" } }, next_cursor: { type: [string, "null"] } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addBot
+      summary: "Make a bot: a user that is a program. A person without a role may when heimdall.bots.people is on, and gives it only what they hold. Asks for a fresh sign-in."
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [name, purpose], properties: { name: { type: string }, purpose: { type: string, maxLength: 300 }, scopes: { type: array, items: { type: string } }, groups: { type: array, items: { type: string } }, shared: { type: boolean, description: "It belongs to the administrators. Only they may." } } }
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bot" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots/{id}:
+    get:
+      operationId: showBot
+      summary: "A bot, for its owner and the administrators."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bot" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeBot
+      summary: "Change a bot. Only an administrator writes its attributes or its owner. Suspending it, or taking a scope away, ends its credentials within 5 seconds."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer }, name: { type: string }, purpose: { type: string, maxLength: 300 }, status: { type: string, enum: [active, suspended] }, scopes: { type: array, items: { type: string } }, groups: { type: array, items: { type: string } }, attributes: { type: object }, owner: { type: string, description: "The id of a person, or empty for the administrators." } } }
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bot" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteBot
+      summary: "Delete a bot and, as with every user, all that the products keep for it. Safe to repeat."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots/{id}/keys:
+    post:
+      operationId: addBotKey
+      summary: "Give a bot a public key. It has at most two, and a key that was taken back never returns."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [key], properties: { key: { $ref: "#/components/schemas/BotJwk" }, name: { type: string, maxLength: 100 } } }
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BotKey" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots/{id}/keys/{key}:
+    delete:
+      operationId: deleteBotKey
+      summary: "Take a key back. Every credential that came from it ends within 5 seconds. Safe to repeat."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots/{id}/code:
+    post:
+      operationId: addBotCode
+      summary: "Make a code with which the program registers its own key, once, within an hour. A new code takes the place of the old one."
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [code, bot, register, expires_at], properties: { code: { type: string, description: "Shown in this answer only." }, bot: { type: string }, register: { type: string, description: "The address to send the key to." }, expires_at: { type: string } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/bots/register:
+    post:
+      operationId: registerBotKey
+      summary: "For the program: register its public key with a code. The statement is a JWT as at the token address, signed with the same key, whose aud is this address."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [code, key, statement], properties: { code: { type: string }, key: { $ref: "#/components/schemas/BotJwk" }, name: { type: string, maxLength: 100 }, statement: { type: string } } }
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [bot, key], properties: { bot: { type: string }, key: { type: string } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
@@ -2805,8 +3068,11 @@ components:
             name: { type: string }
             redirect_host: { type: string, description: "Only for a client that is not first-party: the host of the return address, with a port that is not the scheme's own, or the scheme of an application's own address." }
         registration: { type: string, enum: [closed, invite, open] }
-    UserListed: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }
-    User: { type: object, additionalProperties: false, required: [id, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, groups_from: { type: object, additionalProperties: { type: string }, description: "For each group that came from a provider's claim, the id of that provider. A group given by hand is not in it. Left out when there is none, and in lists." }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean }, totp_off_at: { type: [string, "null"] } } } } }
+    UserListed: { type: object, additionalProperties: false, required: [id, kind, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version], properties: { id: { type: string }, kind: { type: string, enum: [person, bot] }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer } } }
+    User: { type: object, additionalProperties: false, required: [id, kind, email, email_verified, display_name, locale, status, role, groups, attributes, created_at, last_signin_at, version, sign_in], properties: { id: { type: string }, kind: { type: string, enum: [person, bot] }, email: { type: string }, email_verified: { type: boolean }, display_name: { type: string }, locale: { type: [string, "null"] }, status: { type: string, enum: [active, suspended, deleted] }, role: { type: string }, groups: { type: array, items: { type: string } }, attributes: { type: object }, created_at: { type: string }, last_signin_at: { type: [string, "null"] }, version: { type: integer }, groups_from: { type: object, additionalProperties: { type: string }, description: "For each group that came from a provider's claim, the id of that provider. A group given by hand is not in it. Left out when there is none, and in lists." }, sign_in: { type: object, additionalProperties: false, required: [password, password_given, passkeys, providers, totp], properties: { password: { type: boolean }, password_given: { type: boolean, description: "Somebody else set the password, and it still waits for its first use." }, passkeys: { type: integer }, providers: { type: array, items: { type: string } }, totp: { type: boolean }, totp_off_at: { type: [string, "null"] } } } } }
+    BotJwk: { type: object, description: "A public key, Ed25519 or ECDSA P-256 (RFC 7517). One with a private part is refused.", required: [kty, crv, x], properties: { kty: { type: string, enum: [OKP, EC] }, crv: { type: string, enum: [Ed25519, P-256] }, x: { type: string }, y: { type: string } } }
+    BotKey: { type: object, additionalProperties: false, required: [id, name, key, thumbprint, created_at, last_used_at], properties: { id: { type: string }, name: { type: string }, key: { $ref: "#/components/schemas/BotJwk" }, thumbprint: { type: string, description: "RFC 7638, with SHA-256." }, created_at: { type: string }, last_used_at: { type: [string, "null"] }, last_address: { type: string, description: "From where it was last used, while heimdall.bots.addresses is on." } } }
+    Bot: { type: object, additionalProperties: false, required: [id, name, purpose, status, owner, scopes, groups, attributes, keys, created_at, version], properties: { id: { type: string }, name: { type: string }, purpose: { type: string }, status: { type: string }, owner: { type: [string, "null"], description: "Null when it belongs to the administrators." }, left_at: { type: string, description: "When it came to the administrators because its owner was deleted." }, scopes: { type: array, items: { type: string } }, groups: { type: array, items: { type: string } }, attributes: { type: object }, keys: { type: array, items: { $ref: "#/components/schemas/BotKey" } }, last_refusal: { type: object, additionalProperties: false, required: [at, reason], properties: { at: { type: string }, reason: { type: string, enum: [form, algorithm, signature, names, audience, time, used, suspended] } } }, created_at: { type: string }, version: { type: integer } } }
     Group: { type: object, additionalProperties: false, required: [id, name, members, created_at], properties: { id: { type: string }, name: { type: string }, members: { type: integer }, created_at: { type: string } } }
     Client: { type: object, additionalProperties: false, required: [id, name, kind, redirect_uris, logout_uris, allowed_origins, first_party, tool, direct_signin, own_app, enabled, scopes, version], properties: { scopes: { type: array, items: { type: string } }, id: { type: string }, name: { type: string }, kind: { type: string, enum: [public, confidential] }, redirect_uris: { type: array, items: { type: string } }, logout_uris: { type: array, items: { type: string } }, allowed_origins: { type: array, items: { type: string } }, first_party: { type: boolean }, tool: { type: boolean }, direct_signin: { type: boolean }, own_app: { type: boolean }, enabled: { type: boolean }, version: { type: integer }, secret: { type: string } } }
     SigningUse: { type: object, additionalProperties: false, required: [service, use, max_days, text], properties: { service: { type: string, description: "The one service that can read the secrets of this use." }, use: { type: string }, max_days: { type: integer }, text: { type: string } } }

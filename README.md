@@ -101,6 +101,25 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 | `odin.settings.read:huginn` | which settings of this product changed | a product |
 | `forseti.kinds.write:run` | the schema and the keys of this kind of document | a small letter, then small letters, digits and `_`, 32 in all |
 
+## Bots
+
+A bot is a user that is a program: it has a name and a sentence that says what it is for, and no address, password, session or role. It is in groups, and the products keep things for it, as for everybody. Lists of users leave bots out unless `kind=bot` asks for them.
+
+- **It belongs to somebody**: to the person who made it, or to the administrators. Only they see it, change it and end it. When its owner is deleted it works on and comes to the administrators, who see since when.
+- **Who makes one.** Owners and administrators do. Other people may when `heimdall.bots.people` is on, each at most `heimdall.bots.per_person`, 20 when nothing is set.
+- **What it may do** are its scopes, those that the credential of a run can have. A person without a role cannot give `heimdall.run.issue` or `huginn.ceiling.run`, nor a group in which they are not.
+- **It signs in with a key pair.** Heimdall has the public key only, Ed25519 or ECDSA P-256, and at most two, so that a program can change its key without a stop. A key comes in through `POST /heimdall/v1/bots/{id}/keys`, or from the program itself with a code that works once and for an hour: `POST /heimdall/v1/bots/register`.
+- **The token.** The program sends a statement that it signed to `POST /heimdall/token`, with `grant_type=client_credentials` (RFC 7523). It gets an access token of 15 minutes, and signs in again for the next. To every product it is the credential of a run, so a route takes it only when its rule takes runs.
+
+```
+header   {"alg": "EdDSA"}
+payload  {"iss": "<id of the bot>", "sub": "<id of the bot>", "aud": "<base address>/heimdall/token",
+          "iat": <now>, "exp": <at most 60 seconds later>, "jti": "<never used before>"}
+```
+
+- **Ending.** A key that is taken back, a scope that is taken away, a suspended and a deleted bot: each ends the tokens within 5 seconds.
+- **A refused statement** tells the program nothing. The owner sees the last reason at the bot, as `last_refusal`. `heimdall.bots.addresses` also keeps from where each key was last used.
+
 ## Credentials for runs
 
 A run of an agent or a program on a server goes on after the access token of the user who started it has ended. The service that runs it asks for a token for that one run with `POST /heimdall/v1/run-credentials`, and ends it with `DELETE /heimdall/v1/run-credentials/{run}`.
@@ -118,7 +137,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 
 | Subject | When | Data |
 |---|---|---|
-| `odin.heimdall.user.created`, `.deleted` | an account is made or deleted; the first owner is told by the two events of a role alone | `user` |
+| `odin.heimdall.user.created`, `.deleted` | an account is made or deleted; the first owner is told by the two events of a role alone | `user`; when made also `kind`, `person` or `bot` |
 | `odin.heimdall.user.updated` | the name, status, groups or attributes of a user change | `user`, `fields` |
 | `odin.heimdall.user.signed_in` | a session is made | `user`, `session`, `client`, `amr` |
 | `odin.heimdall.signin.failed` | a password is wrong, or a code at a renewed proof | `reason`, and `user` when known |
