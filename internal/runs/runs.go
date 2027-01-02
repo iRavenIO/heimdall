@@ -244,6 +244,8 @@ func (h *Handlers) child(ctx context.Context, c credential.Caller, in request, g
 
 // keep writes the grant and its entry, and returns the grant that holds.
 func (h *Handlers) keep(ctx context.Context, want store.RunGrant, now time.Time) (store.RunGrant, error) {
+	// The row holds milliseconds. An end that is finer would seem to have been cut short when it is read again.
+	want.Expires = want.Expires.Truncate(time.Millisecond)
 	most := h.Settings.Int("heimdall.run.max_children")
 	if err := h.Store.KeepRunGrant(ctx, want, most, now); err != nil {
 		return want, err

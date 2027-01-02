@@ -29,6 +29,7 @@ type runWorld struct {
 
 func newRuns(t *testing.T) *runWorld {
 	w := newWorld(t)
+	w.clk.Add(1234567 * time.Nanosecond) // a real clock is finer than the milliseconds of a row
 	r := &runWorld{world: w, owner: w.person("owner"), user: w.person("")}
 	r.publish(r.user)
 	r.token = w.signIn(r.user)
