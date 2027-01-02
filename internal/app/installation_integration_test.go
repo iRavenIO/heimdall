@@ -54,7 +54,8 @@ func (s *setup) installed(t *testing.T, name instance.Name) (*program, *running)
 	t.Cleanup(server.Close)
 	p, err := open(boot{name: name, baseURL: server.URL, tenant: s.stack.Tenant, dbURL: s.stack.Var("ODIN_HEIMDALL_DB_URL"),
 		cacheURL: s.stack.Var("ODIN_CACHE_URL"), queueURL: s.stack.Var("ODIN_QUEUE_URL"),
-		keyURL: s.stack.Var("ODIN_KEYSERVICE_URL"), keyTokenFile: s.stack.KeyServiceTokenFile(), proxies: 1}, "auth")
+		keyURL: s.stack.Var("ODIN_KEYSERVICE_URL"), keyTokenFile: s.stack.KeyServiceTokenFile(), proxies: 1,
+		vorDir: t.TempDir(), vorTokenFile: "/none"}, "auth")
 	require.NoError(t, err)
 	// The stack has the key service's part of dev only. What keeps two names apart there is proved in odin.
 	keys, err := sealer.OpenWithTokenFile(p.keyURL, p.keyTokenFile, s.stack.Name())
