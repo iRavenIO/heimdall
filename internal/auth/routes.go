@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/jobs"
 	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/publish"
@@ -49,6 +50,9 @@ type Handlers struct {
 	Bots      Bots
 	BotTokens BotTokens
 	Leaves    Leaves
+	// Registrations and Issuers are for the jobs of outside systems.
+	Registrations Registrations
+	Issuers       *jobs.Issuers
 
 	// What signing in needs.
 	Users    Users
@@ -135,6 +139,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	withOwnApp(rt, "POST /heimdall/v1/me/passkeys", h.addPasskey, own)
 	withOwnApp(rt, "DELETE /heimdall/v1/me/passkeys/{id}", h.removePasskey, own)
 	h.leaveRoutes(rt, own)
+	rt.Handle("POST /heimdall/v1/run-credentials/exchange", h.jobCredential, open)
 	rt.Handle("GET /heimdall/v1/me/proof", h.showProof, own)
 	rt.Handle("POST /heimdall/v1/me/proof", h.prove, own)
 	rt.Handle("POST /heimdall/v1/me/totp", h.newTOTP, own)

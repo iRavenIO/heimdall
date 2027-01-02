@@ -70,6 +70,18 @@ func (i *Issuer) Rotate(t testing.TB) {
 	i.key, i.kid = key, i.kid+1
 }
 
+// Statement signs claims with the key of the issuer, as an outside system does for a job of it.
+func (i *Issuer) Statement(t testing.TB, claims jwt.MapClaims) string {
+	t.Helper()
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["kid"] = strconv.Itoa(i.kid)
+	text, err := token.SignedString(i.key)
+	require.NoError(t, err)
+	return text
+}
+
 // Grant is the person signing in at the provider: it takes the address the browser was sent to and gives the
 // code that comes back.
 func (i *Issuer) Grant(t testing.TB, address string) (code, state string) {

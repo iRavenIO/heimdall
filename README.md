@@ -101,6 +101,10 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 | `odin.settings.read:huginn` | which settings of this product changed | a product |
 | `forseti.kinds.write:run` | the schema and the keys of this kind of document | a small letter, then small letters, digits and `_`, 32 in all |
 
+### Jobs without a key
+
+A job of GitHub Actions or GitLab, or a pod of Kubernetes, can work as a bot with the signed statement that its system gives it, and no key is stored there. See [Jobs of other systems](docs/jobs.md).
+
 ## While you are away
 
 A service gets the credential of a run with your access token. A run that starts by the clock has none. For that you give the service a leave:
@@ -182,6 +186,7 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.signing_key.created`, `.ended` | a [signing key](docs/signing-keys.md) is made or ended | `key`, `by` |
 | `odin.heimdall.key_client.created`, `.removed` | a [key client](internal/keys/README.md#key-clients) is made or removed | `client`, `by` |
 | `odin.heimdall.leave.created`, `.used`, `.ended` | a person gives a [leave](#while-you-are-away); a service uses it for the first time; it is taken back. Not told when it ends with its time or with the account | `user`, `leave`; `client` when made, `service` when used, `by` when ended |
+| `odin.heimdall.registration.created`, `.changed`, `.ended` | an administrator lets an [outside system](docs/jobs.md) in, changes that or ends it | `registration`, `user` (the bot), `by` |
 | `odin.heimdall.config.changed` | a provider or an application changes | `kind`, `id`; `by`, unless the file of the deployment did it; `scopes` and `own_app` when they change |
 | `odin.heimdall.token.attrs_dropped` | a token is too long for the attributes | `user` |
 
@@ -203,6 +208,7 @@ An identity that a signed-in user adds to their own account is not told as joine
 | `signin_setting.changed` | before and after | the provider or the application, and what was done to it |
 | `credential.given` | before and after | the run, for whom, by which service, the scopes, the end |
 | `credential.ended` | after | the run and the user |
+| `registration.given`, `registration.changed`, `registration.ended` | before and after | the [outside system](docs/jobs.md), the bot, the address of the issuer, the scopes |
 | `leave.given` | before and after | the leave, the person, for whom, the scopes, the end |
 | `leave.used`, `leave.ended` | after; `leave.used` for the first time only | the leave and the person |
 | `signing_key.created`, `signing_key.ended` | before and after | the key, its owner, its use, its end |

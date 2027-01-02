@@ -25,6 +25,7 @@ import (
 	heimdall "github.com/iRavenIO/heimdall"
 	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/jobs"
 	"github.com/iRavenIO/heimdall/internal/keys"
 	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/ledger/ledgertest"
@@ -205,7 +206,8 @@ func newWorld(t *testing.T) *world {
 		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
 	w.runs.Register(a)
 	w.auth.Bots, w.auth.BotTokens, w.auth.Leaves, w.runs.Queue = w.store, w.runs, w.store, w.queue
-	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
+	w.auth.Registrations, w.auth.Issuers = w.store, jobs.New(clk)
+	w.members = &members.Handlers{CheckIssuer: func(context.Context, string, bool) error { return nil }, Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,
 		Ways: func() store.Ways { return auth.Ways(effective) }}

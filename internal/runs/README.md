@@ -5,7 +5,7 @@ Makes and ends the credentials of runs: short tokens with which one run of an ag
 | File | What it does |
 |---|---|
 | `runs.go` | `Handlers`, the routes under `/heimdall/v1/run-credentials`, and `Upkeep` |
-| `bot.go` | the credential of a bot that signed in |
+| `bot.go` | the credential of a bot that signed in, and of a job that works as one |
 | `leave.go` | the credential of a run for a person who is away, by a leave that they gave |
 
 ## Use

@@ -12,6 +12,9 @@ permissions:
 
 jobs:
   test:
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/test.yml
 
   image:

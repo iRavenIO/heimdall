@@ -44,13 +44,15 @@ type Settings interface {
 type Handlers struct {
 	// Described are the attributes of a user that the deployment describes.
 	Described []domain.Described
-	Store     ledger.Store
-	Sessions  *sess.Manager
-	Mail      mailreq.Sender
-	Queue     queue.Publisher
-	Settings  Settings
-	Clock     clock.Clock
-	BaseURL   string
+	// CheckIssuer judges the address of an issuer that an administrator typed: whether it is one that this service may ask.
+	CheckIssuer func(ctx context.Context, address string, private bool) error
+	Store       ledger.Store
+	Sessions    *sess.Manager
+	Mail        mailreq.Sender
+	Queue       queue.Publisher
+	Settings    Settings
+	Clock       clock.Clock
+	BaseURL     string
 
 	// What the users and their sessions need.
 	Cache   cache.Client

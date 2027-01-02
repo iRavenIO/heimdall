@@ -201,7 +201,7 @@ func (s Store) DeleteUser(ctx context.Context, user string, a Actor, revoke []st
 			Args: []any{at, user, user}},
 	}
 	for _, table := range []string{"heimdall_password", "heimdall_identity", "heimdall_passkey", "heimdall_totp",
-		"heimdall_group_member", "heimdall_member", "heimdall_member_grant", "heimdall_consent", "heimdall_bot_key", "heimdall_bot_code"} {
+		"heimdall_group_member", "heimdall_member", "heimdall_member_grant", "heimdall_consent", "heimdall_bot_key", "heimdall_bot_code", "heimdall_registration"} {
 		stmts = append(stmts, rq.Stmt{SQL: `DELETE FROM ` + table + ` WHERE user_id = ?` + gone, Args: []any{user, user}})
 	}
 	// The row of a bot stays with its owner, who can then repeat a deletion that broke off.

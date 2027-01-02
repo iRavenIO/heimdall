@@ -34,6 +34,7 @@ type Bots interface {
 // BotTokens makes the credentials of bots. runs.Handlers is one.
 type BotTokens interface {
 	ForBot(ctx context.Context, b store.Bot, key string, scopes []string) (string, time.Duration, error)
+	ForJob(ctx context.Context, b store.Bot, r store.Registration, run string, scopes []string) (string, time.Duration, error)
 }
 
 // botToken is the grant client_credentials, by which a bot signs in with a statement that it signed (RFC 7523). Of a refusal the caller

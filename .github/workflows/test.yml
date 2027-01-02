@@ -34,6 +34,10 @@ jobs:
     name: Test against the development stack
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # One test signs in with the statement that GitHub gives this job. No system trusts the statement outside of that test.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
