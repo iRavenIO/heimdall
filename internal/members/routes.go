@@ -5,6 +5,7 @@ import (
 	"context"
 	"github.com/iRavenIO/heimdall/internal/account"
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/txn"
 	"github.com/iRavenIO/odin/pkg/cache"
@@ -42,7 +43,7 @@ type Settings interface {
 type Handlers struct {
 	// Described are the attributes of a user that the deployment describes.
 	Described []domain.Described
-	Store     store.Store
+	Store     ledger.Store
 	Sessions  *sess.Manager
 	Mail      mailreq.Sender
 	Queue     queue.Publisher

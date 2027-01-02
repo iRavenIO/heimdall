@@ -122,7 +122,7 @@ func (h *Handlers) prove(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		if errs.Is(err, "invalid_credentials") {
-			h.publish(ctx, "odin.heimdall.signin.failed", m.user.ID, map[string]any{"reason": "wrong_" + with, "user": m.user.ID})
+			h.signInFailed(ctx, m.user.ID, map[string]any{"reason": "wrong_" + with, "user": m.user.ID})
 		}
 		return err
 	}

@@ -25,6 +25,13 @@ func (h *Handlers) publish(ctx context.Context, subject, user string, data map[s
 	}
 }
 
+// signInFailed tells of a sign-in that failed. data has its reason.
+func (h *Handlers) signInFailed(ctx context.Context, user string, data map[string]any) {
+	h.publish(ctx, "odin.heimdall.signin.failed", user, data)
+	reason, _ := data["reason"].(string)
+	h.Ledger.Failed(ctx, user, reason)
+}
+
 // link is the address of a page of the front end, with what it needs in the query.
 func (h *Handlers) link(page string, q url.Values) string {
 	return strings.TrimRight(h.BaseURL, "/") + page + "?" + q.Encode()
@@ -76,7 +83,7 @@ func (h *Handlers) password(w http.ResponseWriter, r *http.Request) error {
 		if user != "" {
 			data["user"] = user
 		}
-		h.publish(ctx, "odin.heimdall.signin.failed", user, data)
+		h.signInFailed(ctx, user, data)
 		return errs.New("invalid_credentials")
 	}
 	if err := try.Succeeded(ctx); err != nil {

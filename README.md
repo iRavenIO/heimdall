@@ -38,7 +38,7 @@ bin/heimdall auth
 
 The program has three services, `auth`, `members` and `keys`; each is started on its own. [`cmd/heimdall`](cmd/heimdall/README.md) lists the settings they read.
 
-The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes no file.
+The `Dockerfile` makes the container for amd64 and arm64; its first lines show the command. The image has no shell, runs as user 65532 and writes only into the folder of [the ledger](#what-goes-into-the-ledger).
 
 ## Accounts made for others
 
@@ -134,6 +134,37 @@ Heimdall publishes these on the queue, for other products and for the audit log.
 | `odin.heimdall.token.attrs_dropped` | a token is too long for the attributes | `user` |
 
 An identity that a signed-in user adds to their own account is not told as joined.
+
+## What goes into the ledger
+
+[Vör](https://github.com/iRavenIO/vor) keeps sealed records of who did what. Where it is installed, Heimdall tells it of the acts below. Where it is not, Heimdall keeps nothing in its place.
+
+| Act | When | What it says |
+|---|---|---|
+| `signin.ok` | before and after | the session, the user, the application, how they signed in |
+| `signin.failed` | after | the reason, and the user when known |
+| `session.ended` | after | the session and the user |
+| `member.changed` | before and after; after only when the role of an auditor ended by itself | the user, the old and the new role, the keys that were revoked with it |
+| `grant.given`, `grant.ended` | before and after | the auditor and the permission |
+| `user.changed` | before and after | the status and the groups of a user whom a manager made, changed or deleted, or who deleted themselves |
+| `key.created`, `key.revoked` | before and after | the key, its scopes, its end |
+| `signin_setting.changed` | before and after | the provider or the application, and what was done to it |
+| `credential.given` | before and after | the run, for whom, by which service, the scopes, the end |
+| `credential.ended` | after | the run and the user |
+| `signing_key.created`, `signing_key.ended` | before and after | the key, its owner, its use, its end |
+
+- No record holds an address, a name of a person, a password, a token or a secret. A list of more than 64 entries is told by its length.
+- **An act that is told before it happens is refused when it cannot be recorded**: `503 act_not_recorded`. While Vör is away the records wait on the disk, up to `heimdall.ledger.waiting` (100,000).
+- **An end is never refused for the ledger** when somebody signs out or a run is over: access that should be gone must go. Such an act is told after it happened.
+- A first record without a second means that nobody knows how the act ended.
+- Not told: a user's own password, passkeys and codes, tool clients from `ODIN_TOOL_CLIENTS_FILE`, and the groups from a directory. Settings such as `heimdall.signin.passkey.enabled` are told by Odin, which keeps them.
+
+Each copy of `auth`, `members` and `keys` is a sender of its own and needs:
+
+1. a folder of its own that outlives it and that the user 65532 can write: `ODIN_VOR_DIR`, or `/var/lib/odin/vor`;
+2. a key with the scope `vor.send` in a file: `ODIN_VOR_TOKEN_FILE`, or `/var/run/odin/vor.token`;
+3. `ODIN_VOR_URL`, when Vör is not reached at `ODIN_BASE_URL`;
+4. somebody who approves the sender `heimdall` in Vör.
 
 ## Test
 

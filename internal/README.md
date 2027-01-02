@@ -15,6 +15,7 @@ All Go code of Heimdall except the program and the settings. Go lets no other mo
 | [`throttle`](throttle/README.md) | limits on tries |
 | [`publish`](publish/README.md) | records that other products read from the cache |
 | [`mailreq`](mailreq/README.md) | asks Odin's mail service for a mail |
+| [`ledger`](ledger/README.md) | tells Vör, the ledger, of roles, keys, sign-ins and credentials |
 | [`store`](store/README.md) | every rqlite statement |
 | [`domain`](domain/README.md) | types and rules with no store and no HTTP |
 | [`sso`](sso/README.md) | speaks to outside sign-in providers |

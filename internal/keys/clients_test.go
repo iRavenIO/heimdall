@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/credential"
@@ -94,7 +95,7 @@ func TestCreate_CallerGone(t *testing.T) {
 	defer node.Close()
 	db, err := rq.Open(node.URL)
 	require.NoError(t, err)
-	h := &Handlers{Store: store.Store{DB: db}, Records: publish.Key{Cache: held}, Cache: held, Queue: sent, Settings: noSettings{}, Clock: clk}
+	h := &Handlers{Store: ledger.Store{Store: store.Store{DB: db}}, Records: publish.Key{Cache: held}, Cache: held, Queue: sent, Settings: noSettings{}, Clock: clk}
 
 	r := httptest.NewRequest("POST", "/heimdall/v1/keys", strings.NewReader(`{"name":"k","scopes":["huginn.call"],"client":{"name":"nightly"}}`)).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")

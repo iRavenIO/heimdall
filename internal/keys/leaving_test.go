@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/keys"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/cache"
@@ -54,7 +55,7 @@ func TestRevoke_CallerGone(t *testing.T) {
 	defer node.Close()
 	db, err := rq.Open(node.URL)
 	require.NoError(t, err)
-	h := &keys.Handlers{Store: store.Store{DB: db}, Records: publish.Key{Cache: held}, Cache: held,
+	h := &keys.Handlers{Store: ledger.Store{Store: store.Store{DB: db}}, Records: publish.Key{Cache: held}, Cache: held,
 		Queue: testkit.Queue(ids.New("tnt"), clk), Settings: settings{}, Clock: clk}
 
 	require.NoError(t, h.Revoke(ctx, actor, id))

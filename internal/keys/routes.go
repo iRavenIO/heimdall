@@ -3,9 +3,9 @@ package keys
 
 import (
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
-	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/authz"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
@@ -17,7 +17,7 @@ type Settings interface{ Int(name string) int64 }
 
 // Handlers holds what the routes and the upkeep of the service need.
 type Handlers struct {
-	Store    store.Store
+	Store    ledger.Store
 	Records  publish.Key
 	Cache    cache.Client
 	Queue    queue.Publisher

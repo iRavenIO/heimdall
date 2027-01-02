@@ -24,6 +24,7 @@ func TestSettings_MatchSpec(t *testing.T) {
 	add("heimdall.token.attribute_names", "list", []string{}, nil, n(10))
 	add("heimdall.token.signing_key_days", "number", 90, n(7), n(365))
 	add("heimdall.run.max_children", "number", 100, n(0), n(1000))
+	add("heimdall.ledger.waiting", "number", 100000, n(1000), n(1000000))
 	add("heimdall.session.max_days", "number", 30, n(1), n(365))
 	add("heimdall.session.idle_days", "number", 14, n(1), n(365))
 	add("heimdall.invite.days", "number", 7, n(1), n(30))

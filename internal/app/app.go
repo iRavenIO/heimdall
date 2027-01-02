@@ -3,6 +3,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/keys"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/members"
 	"github.com/iRavenIO/heimdall/internal/publish"
@@ -49,6 +51,8 @@ import (
 	"github.com/iRavenIO/odin/pkg/sealer"
 	"github.com/iRavenIO/odin/pkg/settings"
 	"github.com/iRavenIO/odin/pkg/version"
+	"github.com/iRavenIO/vor/send"
+	"github.com/iRavenIO/vor/tell"
 )
 
 const product = "heimdall"
@@ -98,8 +102,10 @@ type boot struct {
 	toolsFile, providersFile, attributesFile   string
 	clientsFile, scopesFile                    string
 	httpAddr, internalAddr                     string
-	proxies                                    int
-	debug                                      bool
+	// Where Vör is, the folder in which the records for it wait, and the file with the key that sends them.
+	vorURL, vorDir, vorTokenFile string
+	proxies                      int
+	debug                        bool
 }
 
 func readBoot() (boot, error) {
@@ -131,6 +137,9 @@ func readBoot() (boot, error) {
 		attributesFile: os.Getenv("ODIN_USER_ATTRIBUTES_FILE"),
 		clientsFile:    os.Getenv("ODIN_APP_CLIENTS_FILE"),
 		scopesFile:     os.Getenv("ODIN_KEY_SCOPES_FILE"),
+		vorURL:         os.Getenv("ODIN_VOR_URL"),
+		vorDir:         or("ODIN_VOR_DIR", "/var/lib/odin/vor"),
+		vorTokenFile:   or("ODIN_VOR_TOKEN_FILE", "/var/run/odin/vor.token"),
 		httpAddr:       or("ODIN_HTTP_ADDR", ":8080"),
 		internalAddr:   or("ODIN_INTERNAL_ADDR", ":8081"),
 		debug:          os.Getenv("ODIN_LOG_LEVEL") == "debug",
@@ -167,6 +176,8 @@ type program struct {
 	sealer  *sealer.Sealer
 	sso     *sso.Flow
 	install *install.Reader
+	teller  *tell.Teller
+	ledger  ledger.Ledger
 	files   fs.FS
 	signer  *token.Signer
 	// settings is the set the program starts and reads.
@@ -225,12 +236,20 @@ func open(b boot, service string) (p *program, err error) {
 	}
 	p.settings.OpenWith(p.sealer)
 	p.install = install.NewReader(p.cache, clock.System{})
+	p.teller, err = tell.New(tell.Options{Service: product, Dir: b.vorDir, Address: cmp.Or(b.vorURL, b.baseURL), Audience: b.baseURL,
+		Credential: send.TokenFile(b.vorTokenFile), Install: p.install, Most: func() int64 { return p.settings.Int("heimdall.ledger.waiting") }})
+	if err != nil {
+		return p, err
+	}
+	p.ledger = ledger.Ledger{Teller: p.teller, Installation: b.tenant}
 	p.signer = &token.Signer{Store: p.store(), Sealer: p.sealer, Clock: clock.System{}}
 	p.files, err = migrationsFor(b.tenant)
 	return p, err
 }
 
-func (p *program) store() store.Store { return store.Store{DB: store.Bounded(p.db), Tenant: p.tenant} }
+func (p *program) store() ledger.Store {
+	return ledger.Store{Store: store.Store{DB: store.Bounded(p.db), Tenant: p.tenant}, Ledger: p.ledger}
+}
 
 // keepTools reads the file of the tool clients again, sooner after a load that failed.
 func (p *program) keepTools(ctx context.Context) {
@@ -253,7 +272,7 @@ func (p *program) auth() *auth.Handlers {
 	set := auth.Effective(p.settings, p.baseURL)
 	return &auth.Handlers{Keys: p.signer, Clients: db, Sessions: &sess.Manager{
 		Cache: p.cache, Users: db, Signer: p.signer, Queue: p.queue, Clock: now,
-		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant,
+		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger,
 	},
 		Factors: db, Cache: p.cache, Sealer: p.sealer, Outside: db, SSO: p.sso, Accounts: db,
 		Users: db, Txns: &txn.Manager{Cache: p.cache, Facts: db, Settings: set, Clock: now},
@@ -261,7 +280,7 @@ func (p *program) auth() *auth.Handlers {
 		Mail:     mailreq.Sender{Queue: p.queue, Sealer: p.sealer, Clock: now},
 		Records:  publish.Mail{Cache: p.cache, Sealer: p.sealer},
 		Hasher:   domain.NewHasher(domain.PresentParams, domain.HashesAtOnce),
-		Settings: set, Queue: p.queue, Jobs: p.jobs, Clock: now, BaseURL: p.baseURL, Proxies: p.proxies,
+		Settings: set, Queue: p.queue, Ledger: p.ledger, Jobs: p.jobs, Clock: now, BaseURL: p.baseURL, Proxies: p.proxies,
 		Install: p.install, Tools: p.tools,
 		AppleApps: func() []string { return p.settings.List(auth.AppleAppsSetting) },
 	}
@@ -272,7 +291,7 @@ func (p *program) members() *members.Handlers {
 	now := clock.System{}
 	return &members.Handlers{Described: p.described, Store: p.store(), Sessions: &sess.Manager{
 		Cache: p.cache, Users: p.store(), Signer: p.signer, Queue: p.queue, Clock: now,
-		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant,
+		Settings: p.settings, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger,
 	},
 		Mail:    mailreq.Sender{Queue: p.queue, Sealer: p.sealer, Clock: now},
 		Cache:   p.cache,
@@ -288,7 +307,7 @@ func (p *program) members() *members.Handlers {
 // handlers of the service `keys`.
 func (p *program) runs(verifier *credential.Verifier) *runs.Handlers {
 	return &runs.Handlers{Store: p.store(), Records: publish.Run{Cache: p.cache}, Signer: p.signer, Verifier: verifier, Settings: p.settings,
-		Clock: clock.System{}, BaseURL: p.baseURL, Tenant: p.tenant}
+		Clock: clock.System{}, BaseURL: p.baseURL, Tenant: p.tenant, Ledger: p.ledger}
 }
 
 func (p *program) keys() *keys.Handlers {
@@ -460,6 +479,9 @@ func every(ctx context.Context, tick <-chan time.Time, changed <-chan struct{}, 
 }
 
 func (p *program) close() {
+	if p.teller != nil {
+		_ = p.teller.Close()
+	}
 	if p.queue != nil {
 		p.queue.Close()
 	}
@@ -588,6 +610,7 @@ func (p *program) serve(ctx context.Context) error {
 	if err := p.settings.Start(background, p.cache, p.queue); err != nil {
 		return err
 	}
+	work.Go(func() { p.teller.Run(background) })
 	id := ids.New("cpy")
 	var ready, stopping atomic.Bool
 	work.Go(func() {
