@@ -17,6 +17,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/install"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -64,6 +65,9 @@ func (h *Handlers) firstOwner(w http.ResponseWriter, r *http.Request) error {
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
 		return httpx.Invalid("display_name")
 	}
+	if id, ok := once.Found(ctx); ok {
+		return h.ownerMade(ctx, w, id)
+	}
 	if _, found, err := h.Users.Owner(ctx); err != nil || found {
 		if found {
 			return errs.New("owner_exists")
@@ -99,11 +103,15 @@ func (h *Handlers) firstOwner(w http.ResponseWriter, r *http.Request) error {
 	if err := h.Records.Put(ctx, u); err != nil {
 		logx.Event(ctx, "mail_record.not_written", logx.ErrorKind("cache"))
 	}
-	h.Sessions.Published().Refresh(ctx, u.ID)
-	account.RoleChanged(ctx, h.Queue, actor(u.ID), u.ID, "", domain.RoleOwner)
-	h.memberChanged(ctx, u.ID, domain.RoleOwner, u.ID)
+	return h.ownerMade(ctx, w, u.ID)
+}
+
+func (h *Handlers) ownerMade(ctx context.Context, w http.ResponseWriter, id string) error {
+	h.Sessions.Published().Refresh(ctx, id)
+	account.RoleChanged(ctx, h.Queue, actor(id), id, "", domain.RoleOwner)
+	h.memberChanged(ctx, id, domain.RoleOwner, id)
 	w.Header().Set("Cache-Control", "no-store")
-	return httpx.JSON(w, http.StatusCreated, map[string]string{"user": u.ID})
+	return httpx.JSON(w, http.StatusCreated, map[string]string{"user": id})
 }
 
 // memberChanged does not fail its caller: what it announces has already happened.

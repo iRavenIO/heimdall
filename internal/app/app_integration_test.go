@@ -156,7 +156,7 @@ func (s *setup) requireClients(t *testing.T) {
 		"cli_odin_internal " + s.stack.Tenant + " confidential 10",
 		"cli_yggdrasil " + s.stack.Tenant + " public 10",
 	}, read(t, s.db, "SELECT id || ' ' || tenant_id || ' ' || kind || ' ' || first_party || direct_signin FROM heimdall_client ORDER BY id"))
-	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"}, read(t, s.db, "SELECT CAST(number AS TEXT) FROM heimdall_schema_migration ORDER BY number"))
 }
 
 func TestMigrate_TwiceIsSame(t *testing.T) {
@@ -178,7 +178,7 @@ func TestMigrate_KeyBeforeClients(t *testing.T) {
 		_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TRIGGER heimdall_bot_no_` + name})
 		require.NoError(t, err)
 	}
-	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_bot`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_key`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_code`},
+	_, err := s.db.Exec(ctx, rq.Stmt{SQL: `DROP TABLE heimdall_bot`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_key`}, rq.Stmt{SQL: `DROP TABLE heimdall_bot_code`}, rq.Stmt{SQL: `DROP TABLE heimdall_request_key`},
 		rq.Stmt{SQL: `ALTER TABLE heimdall_user DROP COLUMN kind`},
 		rq.Stmt{SQL: `INSERT INTO heimdall_user (id, tenant_id, email, email_norm, display_name, status, created_at, updated_at)
 			VALUES ('usr_old', ?, 'old@test.invalid', 'old@test.invalid', 'Old', 'active', 1, 1)`, Args: []any{s.stack.Tenant}},

@@ -143,8 +143,7 @@ func (s Store) CreateBot(ctx context.Context, b Bot, person string, most int64, 
 	for _, g := range b.Groups {
 		stmts = append(stmts, s.join(b.User, g, at, made, b.User))
 	}
-	res, err := s.DB.Exec(ctx, stmts...)
-	return err == nil && res[0].RowsAffected == 1, err
+	return s.made(ctx, "heimdall_user", b.User, stmts...)
 }
 
 // ChangeBot writes what b holds over its version, except its keys. It reports false when nothing was written: the version has
@@ -189,8 +188,7 @@ func (s Store) newBotKey(bot string, k BotKey, person, cond string, args ...any)
 
 // AddBotKey gives a bot a public key. It reports false when the bot has two, or had this one before, or the person may not.
 func (s Store) AddBotKey(ctx context.Context, bot string, k BotKey, person string) (bool, error) {
-	res, err := s.DB.Exec(ctx, s.newBotKey(bot, k, person, room+` AND `+mayBot, append(roomArgs(bot, k.Thumbprint), mayBotArgs(person, bot)...)...))
-	return err == nil && res[0].RowsAffected == 1, err
+	return s.made(ctx, "heimdall_bot_key", k.ID, s.newBotKey(bot, k, person, room+` AND `+mayBot, append(roomArgs(bot, k.Thumbprint), mayBotArgs(person, bot)...)...))
 }
 
 // RevokeBotKey takes a key back. It reports whether the bot had the key and has it no more, so it is safe to repeat.

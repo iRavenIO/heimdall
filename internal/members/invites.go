@@ -1,6 +1,7 @@
 package members
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -18,6 +19,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -124,36 +126,76 @@ func (h *Handlers) invite(w http.ResponseWriter, r *http.Request) error {
 	if h.Settings.Text(mailHost) == "" {
 		return errs.New("invalid_request", map[string]any{"reason": "mail_not_set_up"})
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return err
-	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	sum := sha256.Sum256([]byte(token))
-	now := h.Clock.Now().UTC().Truncate(time.Millisecond)
 	by := queue.Actor{Kind: c.Kind, ID: c.User}
 	if c.Kind == credential.Key {
 		by.ID = c.Key
 	}
+	// The mail of a request that broke off may not have gone out, and nobody has its token. So the invitation gets another one.
+	if id, ok := once.Found(ctx); ok {
+		return h.inviteAgain(ctx, w, by, id, address.Shown, in.Locale)
+	}
+	token, hash, err := inviteToken()
+	if err != nil {
+		return err
+	}
+	now := h.Clock.Now().UTC().Truncate(time.Millisecond)
 	i := store.Invitation{ID: ids.New(domain.PrefixInvite), Email: address.Norm, Role: in.Role, CreatedBy: by.ID,
 		CreatedAt: now, ExpiresAt: now.Add(time.Duration(h.Settings.Int(inviteDays)) * 24 * time.Hour)}
-	made, err := h.Store.CreateInvite(ctx, actor, i, hex.EncodeToString(sum[:]))
+	made, err := h.Store.CreateInvite(ctx, actor, i, hash)
 	if err != nil {
 		return err
 	}
 	if !made {
 		return errs.New("forbidden")
 	}
-	mail := mailreq.Mail{Template: mailreq.InviteUser, Address: address.Shown, Lang: in.Locale,
-		Data: map[string]string{"link": strings.TrimRight(h.BaseURL, "/") + "/register?" + url.Values{"invite": {token}}.Encode()}}
-	if in.Role != "" {
-		mail.Template, mail.Data["role"] = mailreq.InviteMember, in.Role
-	}
-	if err := h.Mail.Send(ctx, by, mail); err != nil {
+	if err := h.mailInvite(ctx, by, i, address.Shown, in.Locale, token); err != nil {
 		// Nobody has the token, so the invitation is of no use.
 		if gone := h.Store.DeleteInvite(ctx, "", i.ID); gone != nil {
 			return gone
 		}
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return httpx.JSON(w, http.StatusCreated, inviteOf(i))
+}
+
+func inviteToken() (token, hash string, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", err
+	}
+	token = base64.RawURLEncoding.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(token))
+	return token, hex.EncodeToString(sum[:]), nil
+}
+
+func (h *Handlers) mailInvite(ctx context.Context, by queue.Actor, i store.Invitation, address, locale, token string) error {
+	mail := mailreq.Mail{Template: mailreq.InviteUser, Address: address, Lang: locale,
+		Data: map[string]string{"link": strings.TrimRight(h.BaseURL, "/") + "/register?" + url.Values{"invite": {token}}.Encode()}}
+	if i.Role != "" {
+		mail.Template, mail.Data["role"] = mailreq.InviteMember, i.Role
+	}
+	return h.Mail.Send(ctx, by, mail)
+}
+
+// inviteAgain finishes an invitation that is there: it mails a link that works, unless somebody took it already.
+func (h *Handlers) inviteAgain(ctx context.Context, w http.ResponseWriter, by queue.Actor, id, address, locale string) error {
+	i, found, err := h.Store.Invite(ctx, id)
+	if err == nil && !found {
+		err = errs.New("not_found")
+	}
+	if err != nil {
+		return err
+	}
+	token, hash, err := inviteToken()
+	if err != nil {
+		return err
+	}
+	open, err := h.Store.RenewInvite(ctx, id, hash)
+	if err == nil && open {
+		err = h.mailInvite(ctx, by, i, address, locale, token)
+	}
+	if err != nil {
 		return err
 	}
 	w.Header().Set("Cache-Control", "no-store")

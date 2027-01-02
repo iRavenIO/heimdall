@@ -11,6 +11,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/errs"
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
+	"github.com/iRavenIO/odin/pkg/once"
 )
 
 const maxGroupName = 60
@@ -74,10 +75,13 @@ func (h *Handlers) addGroup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	id := ids.New(domain.PrefixGroup)
-	made, err := h.Store.CreateGroup(r.Context(), a, id, name, h.Clock.Now())
-	if err != nil {
-		return err
+	id, found := once.Found(r.Context())
+	made := found
+	if !found {
+		id = ids.New(domain.PrefixGroup)
+		if made, err = h.Store.CreateGroup(r.Context(), a, id, name, h.Clock.Now()); err != nil {
+			return err
+		}
 	}
 	if !made {
 		return errs.New("invalid_request", map[string]any{"field": "name", "reason": "taken_or_too_many"})

@@ -9,6 +9,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/authz"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
+	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -34,7 +35,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/keys/{id}", h.one, read)
 	rt.Handle("GET /heimdall/v1/keys/{id}/name", h.name, authz.Rule{Permission: domain.KeyNameScope})
 	// No httpx.Idempotent here: it would keep the answer, and with it the secret, in the cache.
-	rt.Handle("POST /heimdall/v1/keys", h.Sessions.Giving(h.create), write)
+	rt.Handle("POST /heimdall/v1/keys", h.Sessions.Giving(h.create), write, httpx.Idempotent(), httpx.ShownOnce())
 	rt.Handle("DELETE /heimdall/v1/keys/{id}", h.remove, write)
 	rt.Handle("GET /heimdall/v1/key-scopes", h.scopes, read)
 	rt.Handle("GET /heimdall/v1/key-clients", h.listClients, read)

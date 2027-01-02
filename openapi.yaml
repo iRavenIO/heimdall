@@ -886,6 +886,8 @@ paths:
       operationId: createKey
       summary: Make a key of the installation. A signed-in member with heimdall.keys.write who holds every scope asked for. brokkr.offer needs act_for_user beside it.
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice. The secret is shown once: a repeat is refused with idempotency_conflict, the reason answer_shown_once and the id of what is there.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -902,6 +904,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
@@ -1723,6 +1727,8 @@ paths:
       operationId: createProvider
       summary: Add an outside sign-in provider, at most 20.
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -2187,6 +2193,8 @@ paths:
       operationId: addUser
       summary: "Make an account. Without a password a link to set one is mailed. Attributes and groups also need users.write. brokkr_publish is written by a signed-in person only, never by a key, and by a manager only with the right for it."
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -2510,6 +2518,8 @@ paths:
       operationId: addBot
       summary: "Make a bot: a user that is a program. A person without a role may when heimdall.bots.people is on, and gives it only what they hold. Asks for a fresh sign-in."
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -2622,6 +2632,7 @@ paths:
       summary: "Give a bot a public key. It has at most two, and a key that was taken back never returns."
       security: [{ bearer: [] }]
       parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -2756,6 +2767,8 @@ paths:
       operationId: addGroup
       summary: "Make a group. At most 1000."
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -2772,6 +2785,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
@@ -2851,6 +2866,8 @@ paths:
       operationId: addClient
       summary: "Register a client. A confidential one gets its secret in this answer only."
       security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice. The secret is shown once: a repeat is refused with idempotency_conflict, the reason answer_shown_once and the id of what is there.", schema: { type: string, minLength: 1, maxLength: 128 } }
       requestBody:
         required: true
         content:
@@ -2867,6 +2884,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
@@ -2931,6 +2950,7 @@ paths:
       summary: "Replace the secret of a confidential client. The new one is in this answer only."
       security: [{ bearer: [] }]
       parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice. The secret is shown once: a repeat is refused with idempotency_conflict, the reason answer_shown_once and the id of what is there.", schema: { type: string, minLength: 1, maxLength: 128 } }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200":

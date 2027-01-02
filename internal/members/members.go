@@ -389,7 +389,8 @@ func (h *Handlers) transfer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !found || u.Status != domain.StatusActive {
+	// Before anything is ended: a bot can be no owner.
+	if !found || u.Bot || u.Status != domain.StatusActive {
 		return errs.New("not_found")
 	}
 	before, err := h.Store.RoleOf(ctx, in.User)

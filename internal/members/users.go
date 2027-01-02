@@ -25,6 +25,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -51,7 +52,7 @@ func (h *Handlers) userRoutes(rt *authz.Router) {
 	rt.Handle("GET /heimdall/v1/users", h.listUsers, read)
 	rt.Handle("GET /heimdall/v1/users/{id}", h.showUser, read)
 	// No httpx.Idempotent: the answer, with an address in it, would be kept in the cache.
-	rt.Handle("POST /heimdall/v1/users", h.Sessions.Giving(h.addUser), authz.Rule{Permission: usersCreate})
+	rt.Handle("POST /heimdall/v1/users", h.Sessions.Giving(h.addUser), authz.Rule{Permission: usersCreate}, httpx.Idempotent(), httpx.Body(maxUserBody))
 	rt.Handle("PATCH /heimdall/v1/users/{id}", h.changeUser, authz.Rule{Permission: usersWrite, Narrow: attributeWrite})
 	rt.Handle("DELETE /heimdall/v1/users/{id}", h.removeUser, authz.Rule{Permission: usersDelete})
 	rt.Handle("GET /heimdall/v1/users/{id}/sessions", h.userSessions, read)
@@ -62,7 +63,7 @@ func (h *Handlers) userRoutes(rt *authz.Router) {
 	rt.Handle("DELETE /heimdall/v1/users/{id}/keys/{key}", h.revokeUserKey, write)
 	rt.Handle("GET /heimdall/v1/user-attributes", h.described, read)
 	rt.Handle("GET /heimdall/v1/groups", h.listGroups, read)
-	rt.Handle("POST /heimdall/v1/groups", h.addGroup, groups)
+	rt.Handle("POST /heimdall/v1/groups", h.addGroup, groups, httpx.Idempotent())
 	rt.Handle("PATCH /heimdall/v1/groups/{id}", h.renameGroup, groups)
 	rt.Handle("DELETE /heimdall/v1/groups/{id}", h.removeGroup, groups)
 	rt.Handle("GET /heimdall/v1/members/{id}/keys", h.madeKeys, authz.Rule{Permission: "heimdall.members.read"})
@@ -283,6 +284,16 @@ func (h *Handlers) addUser(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if id, ok := once.Found(ctx); ok {
+		u, found, err := h.Store.User(ctx, id)
+		if err == nil && (!found || u.Status == domain.StatusDeleted) {
+			err = errs.New("not_found")
+		}
+		if err != nil {
+			return err
+		}
+		return h.userAdded(ctx, w, by, u, in.Password == nil)
+	}
 	groups, err := h.groupList(ctx, in.Groups)
 	if err != nil {
 		return err
@@ -313,13 +324,18 @@ func (h *Handlers) addUser(w http.ResponseWriter, r *http.Request) error {
 		}
 		return errs.New("email_taken")
 	}
+	return h.userAdded(ctx, w, by, u, hash == "")
+}
+
+// userAdded does what follows a new account, and can be done again: one without a password then gets a second link.
+func (h *Handlers) userAdded(ctx context.Context, w http.ResponseWriter, by queue.Actor, u domain.User, link bool) error {
 	if err := h.Records.Put(ctx, u); err != nil {
 		logx.Event(ctx, "mail_record.not_written", logx.ID(u.ID))
 	}
 	h.Sessions.Published().Refresh(ctx, u.ID)
 	h.event(ctx, "odin.heimdall.user.created", by, map[string]any{"user": u.ID, "kind": domain.KindPerson})
 	// One without a password sets one by a link, as after a forgotten one.
-	if hash == "" && h.Settings.Text(mailHost) != "" {
+	if link && h.Settings.Text(mailHost) != "" {
 		if err := h.invitePerson(ctx, by, u.ID); err != nil {
 			logx.Event(ctx, "mail.not_requested", logx.ID(u.ID))
 		}

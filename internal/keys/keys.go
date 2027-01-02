@@ -24,6 +24,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -242,6 +243,10 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Invalid("expires_at")
 		}
 		expires = time.UnixMilli(expires.UnixMilli()).UTC()
+	}
+	// The secret is gone with the answer that did not come. Whoever asked takes the key back and makes another.
+	if id, ok := once.Found(r.Context()); ok {
+		return httpx.AnswerShown(id)
 	}
 	// Begun, it is finished: a key that is there is announced, also when the caller goes away.
 	ctx, cancel := sess.Finish(r.Context())

@@ -80,7 +80,7 @@ func (s Store) CreateKey(ctx context.Context, actor string, roles []string, k Ke
 		Args: []any{k.ID, s.Tenant, k.Name, hash, k.Hint, string(scopes), millis(k.ExpiresAt), k.CreatedBy,
 			k.CreatedAt.UnixMilli(), k.Client, most, k.Client, k.Client, actor, string(may)},
 	})
-	if _, err := s.DB.Exec(ctx, stmts...); err != nil {
+	if _, err := s.makes(ctx, "heimdall_key", k.ID, stmts...); err != nil {
 		return false, err
 	}
 	_, _, found, err := s.Key(ctx, k.ID)

@@ -101,6 +101,14 @@ Products decide by group and by attribute who may do what. A key with `heimdall.
 | `odin.settings.read:huginn` | which settings of this product changed | a product |
 | `forseti.kinds.write:run` | the schema and the keys of this kind of document | a small letter, then small letters, digits and `_`, 32 in all |
 
+## Sending a request twice
+
+An answer can be lost on its way. Send the header `Idempotency-Key` with a word of your own, and send the same request again with the same word: within 24 hours nothing is made twice. It is for the routes that make an invitation, a key, a client or its secret, a provider, a user, a group, a bot or the key of a bot, and for the two that move the role of the owner.
+
+- **The same answer** comes back, also when Heimdall stopped before it could answer.
+- **A secret is shown once.** For a key, a client and a new secret, the repeat gets `409 idempotency_conflict` with the reason `answer_shown_once` and the id of what is there. Remove that and make a new one with a new word.
+- **An invitation** whose first request broke off is mailed again. Only the link of the last mail works.
+
 ## Bots
 
 A bot is a user that is a program: it has a name and a sentence that says what it is for, and no address, password, session or role. It is in groups, and the products keep things for it, as for everybody. Lists of users leave bots out unless `kind=bot` asks for them.

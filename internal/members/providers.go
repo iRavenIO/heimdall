@@ -17,6 +17,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -263,6 +264,16 @@ func (h *Handlers) addProvider(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if id, ok := once.Found(ctx); ok {
+		p, found, err := h.Store.Provider(ctx, id)
+		if err == nil && !found {
+			err = errs.New("not_found")
+		}
+		if err != nil {
+			return err
+		}
+		return h.providerAdded(ctx, w, c.User, p)
+	}
 	p, err := h.newProvider(ctx, ids.New(domain.PrefixProvider), in)
 	if err != nil {
 		return err
@@ -275,7 +286,11 @@ func (h *Handlers) addProvider(w http.ResponseWriter, r *http.Request) error {
 		return invalid("providers") // there are as many as there may be
 	}
 	p.Version = 1
-	h.configChanged(ctx, c.User, p.ID)
+	return h.providerAdded(ctx, w, c.User, p)
+}
+
+func (h *Handlers) providerAdded(ctx context.Context, w http.ResponseWriter, by string, p domain.ProviderRecord) error {
+	h.configChanged(ctx, by, p.ID)
 	out, err := h.shown(ctx, p)
 	if err != nil {
 		return err

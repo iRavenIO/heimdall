@@ -47,6 +47,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/install"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/rq"
 	"github.com/iRavenIO/odin/pkg/testkit"
 	"github.com/stretchr/testify/require"
@@ -154,8 +155,10 @@ func newWorld(t *testing.T) *world {
 	clk := testkit.Clock(time.Now().UTC().Truncate(time.Millisecond))
 	w := &world{setup: s, t: t, clk: clk, cache: testkit.Cache(clk), queue: testkit.Queue(s.stack.Tenant, clk),
 		book: &ledgertest.Book{}, set: &values{}, logs: &safeBuffer{}}
+	kept, err := once.Open(s.db, store.KeyPrefix, clk)
+	require.NoError(t, err)
 	told := ledger.Ledger{Teller: w.book, Installation: s.stack.Tenant}
-	w.store = ledger.Store{Store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk}, Ledger: told}
+	w.store = ledger.Store{Store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk, Kept: kept}, Ledger: told}
 	t.Cleanup(w.sound)
 	w.set.mail.Store("mail.test.invalid")
 	logx.Setup(w.logs, logx.Word("test"), true)
@@ -176,7 +179,7 @@ func newWorld(t *testing.T) *world {
 	mail := mailreq.Sender{Queue: w.queue, Sealer: memstore.Sealer{}, Clock: clk}
 	router := func() *authz.Router {
 		return authz.NewRouter(authz.Deps{
-			Limits:       httpx.Limits{Product: "heimdall", Cache: w.cache, Clock: clk, Proxies: 1},
+			Limits:       httpx.Limits{Product: "heimdall", Cache: w.cache, Clock: clk, Proxies: 1, Keys: kept},
 			BaseURL:      w.base,
 			InstallState: func(context.Context) (string, error) { return "installed", nil },
 			Verifier:     credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk),
@@ -912,7 +915,8 @@ func TestMemberRoutes_Refusals(t *testing.T) {
 	var mine []string
 	for _, r := range w.routes {
 		if !strings.HasPrefix(r.Pattern[strings.Index(r.Pattern, " ")+1:], "/heimdall/v1/users") &&
-			!strings.Contains(r.Pattern, "/heimdall/v1/groups") && !strings.HasSuffix(r.Pattern, "/members/{id}/keys") &&
+			!strings.Contains(r.Pattern, "/heimdall/v1/groups") && !strings.Contains(r.Pattern, botsPath) && // TestBots_* walk theirs
+			!strings.HasSuffix(r.Pattern, "/members/{id}/keys") &&
 			// Any signed-in person may read a card: TestMemberCard_* walks its refusals.
 			!strings.HasSuffix(r.Pattern, "/members/{user}/card") && !strings.HasSuffix(r.Pattern, "/user-attributes") {
 			mine = append(mine, r.Pattern)

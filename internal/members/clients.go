@@ -20,6 +20,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/httpx"
 	"github.com/iRavenIO/odin/pkg/ids"
 	"github.com/iRavenIO/odin/pkg/logx"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 )
 
@@ -39,10 +40,10 @@ func (h *Handlers) clientRoutes(rt *authz.Router) {
 	read, write := authz.Rule{Permission: "heimdall.config.read"}, authz.Rule{Permission: "heimdall.config.write"}
 	rt.Handle("GET /heimdall/v1/clients", h.listClients, read)
 	// No httpx.Idempotent: the answer has the secret and would be kept in the cache.
-	rt.Handle("POST /heimdall/v1/clients", h.Sessions.Giving(h.addClient), write)
+	rt.Handle("POST /heimdall/v1/clients", h.Sessions.Giving(h.addClient), write, httpx.Idempotent(), httpx.ShownOnce(), httpx.Body(maxClientBody))
 	rt.Handle("PATCH /heimdall/v1/clients/{id}", h.Sessions.Giving(h.changeClient), write)
 	rt.Handle("DELETE /heimdall/v1/clients/{id}", h.removeClient, write)
-	rt.Handle("POST /heimdall/v1/clients/{id}/secret", h.Sessions.Giving(h.newClientSecret), write)
+	rt.Handle("POST /heimdall/v1/clients/{id}/secret", h.Sessions.Giving(h.newClientSecret), write, httpx.Idempotent(), httpx.ShownOnce())
 }
 
 type clientBody struct {
@@ -267,6 +268,16 @@ func (h *Handlers) addClient(w http.ResponseWriter, r *http.Request) error {
 	if in.Name == nil || in.Kind == nil || in.Redirects == nil || in.Enabled != nil || in.Version != 0 {
 		return errs.New("invalid_request")
 	}
+	if id, ok := once.Found(r.Context()); ok {
+		c, err := h.oneClient(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if err := h.clientChanged(r.Context(), who.User, store.AppClient{}, c); err != nil {
+			return err
+		}
+		return httpx.AnswerShown(id)
+	}
 	c := store.AppClient{ID: ids.New(domain.PrefixClient), Scopes: domain.SignInScopes()}
 	if err := in.apply(&c); err != nil {
 		return err
@@ -384,6 +395,9 @@ func (h *Handlers) newClientSecret(w http.ResponseWriter, r *http.Request) error
 	}
 	if c.Kind != confidential {
 		return errs.New("invalid_request", map[string]any{"reason": "public_client"})
+	}
+	if id, ok := once.Found(r.Context()); ok {
+		return httpx.AnswerShown(id)
 	}
 	secret, hash, err := newSecret()
 	if err != nil {

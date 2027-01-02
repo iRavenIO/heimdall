@@ -65,7 +65,7 @@ func (s Store) CreateProvider(ctx context.Context, p domain.ProviderRecord, most
 	// This row is new: created_at tells it from one that was there.
 	made := `EXISTS (SELECT 1 FROM heimdall_provider WHERE id = ? AND created_at = ?)`
 	stmts = append(stmts, s.providerGroups(p, at, made, p.ID, at)...)
-	_, err = s.DB.Exec(ctx, stmts...)
+	_, err = s.makes(ctx, "heimdall_provider", p.ID, stmts...)
 	if err != nil {
 		return false, err
 	}
@@ -208,18 +208,12 @@ func (s Store) SyncGroups(ctx context.Context, user, provider string, outside []
 // DeleteProvider removes a provider unless that would strand someone. Its identities stay. Its table goes, and
 // the memberships that came from it: it returns who had one.
 func (s Store) DeleteProvider(ctx context.Context, id string, on Ways) (bool, []string, error) {
-	rows, err := s.DB.Query(ctx, rq.Strong, rq.Stmt{
-		SQL: `SELECT DISTINCT user_id FROM heimdall_group_member WHERE source = ? ORDER BY user_id`, Args: []any{id}})
+	members, err := s.texts(ctx, rq.Strong, `SELECT DISTINCT user_id FROM heimdall_group_member WHERE source = ? ORDER BY user_id`, id)
 	if err != nil {
 		return false, nil, err
 	}
-	var members []string
-	for rows.Next() {
-		var u string
-		if err := rows.Scan(&u); err != nil {
-			return false, nil, err
-		}
-		members = append(members, u)
+	if err := s.forget(ctx, id); err != nil {
+		return false, nil, err
 	}
 	may := `id = ? AND (enabled = 0 OR NOT ` + strands + `)`
 	mayArgs := append([]any{id}, stranding(id, on)...)

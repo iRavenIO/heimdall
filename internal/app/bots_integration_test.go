@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -439,4 +441,9 @@ func TestBots_ChangedWhileItSignsIn(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, written)
 	require.Equal(t, domain.StatusActive, stale.Status)
+}
+
+func codeHashOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }

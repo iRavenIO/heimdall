@@ -20,6 +20,8 @@ type Store struct {
 	Tenant string
 	// Clock says when a role with an end has ended. Without one the time of the machine counts.
 	Clock clock.Clock
+	// Kept is told what is deleted. Nil keeps no answers.
+	Kept Kept
 }
 
 func (s Store) now() time.Time {

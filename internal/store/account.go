@@ -211,9 +211,23 @@ func (s Store) DeleteUser(ctx context.Context, user string, a Actor, revoke []st
 	// First: the keys are revoked only if the row is then deleted.
 	stmts = append(revocations(user, revoke, at, `EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND `+notOwner+`)`,
 		append([]any{user}, mayArgs(a, user)...)...), stmts...)
+	// What is kept for a repeat can hold the address of the user, also in an invitation.
+	told, err := s.texts(ctx, rq.Strong, `SELECT id FROM heimdall_invite WHERE email_norm = (SELECT email_norm FROM heimdall_user WHERE id = ?)`, user)
+	if err != nil {
+		return false, err
+	}
+	if err := s.forget(ctx, append(told, user)...); err != nil {
+		return false, err
+	}
 	if _, err := s.DB.Exec(ctx, stmts...); err != nil {
 		return false, err
 	}
 	u, found, err := s.User(ctx, user)
-	return found && u.Status == "deleted", err
+	if err != nil || !found || u.Status != domain.StatusDeleted {
+		return false, err
+	}
+	if s.Kept != nil {
+		err = s.Kept.Forget(ctx, user)
+	}
+	return true, err
 }

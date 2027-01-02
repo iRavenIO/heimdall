@@ -46,6 +46,7 @@ import (
 	"github.com/iRavenIO/odin/pkg/instance"
 	"github.com/iRavenIO/odin/pkg/logx"
 	"github.com/iRavenIO/odin/pkg/migrate"
+	"github.com/iRavenIO/odin/pkg/once"
 	"github.com/iRavenIO/odin/pkg/queue"
 	"github.com/iRavenIO/odin/pkg/rq"
 	"github.com/iRavenIO/odin/pkg/sealer"
@@ -169,8 +170,9 @@ type program struct {
 	boot
 	service string
 	db      *rq.DB
-	whole   atomic.Bool // rqlite has had a leader and the migrations
-	tools   *auth.Tools // of the bundled tools, in `auth`
+	kept    *once.Keeper // the Idempotency-Keys
+	whole   atomic.Bool  // rqlite has had a leader and the migrations
+	tools   *auth.Tools  // of the bundled tools, in `auth`
 	cache   cache.Client
 	queue   *queue.Conn
 	sealer  *sealer.Sealer
@@ -219,6 +221,9 @@ func open(b boot, service string) (p *program, err error) {
 	if p.db, err = rq.Open(b.dbURL); err != nil {
 		return p, err
 	}
+	if p.kept, err = once.Open(p.db, store.KeyPrefix, clock.System{}); err != nil {
+		return p, err
+	}
 	if p.cache, err = cache.Open(b.cacheURL, b.name); err != nil {
 		return p, err
 	}
@@ -248,7 +253,7 @@ func open(b boot, service string) (p *program, err error) {
 }
 
 func (p *program) store() ledger.Store {
-	return ledger.Store{Store: store.Store{DB: store.Bounded(p.db), Tenant: p.tenant}, Ledger: p.ledger}
+	return ledger.Store{Store: store.Store{DB: store.Bounded(p.db), Tenant: p.tenant, Kept: p.kept}, Ledger: p.ledger}
 }
 
 // keepTools reads the file of the tool clients again, sooner after a load that failed.
@@ -576,7 +581,7 @@ func (p *program) ready(ctx context.Context) bool {
 func (p *program) router() (*authz.Router, error) {
 	verifier := credential.NewVerifier(credential.Config{BaseURL: p.baseURL, Tenant: p.tenant}, p.cache, clock.System{})
 	rt := authz.NewRouter(authz.Deps{
-		Limits:       httpx.Limits{Product: product, Cache: p.cache, Clock: clock.System{}, Proxies: p.proxies},
+		Limits:       httpx.Limits{Product: product, Cache: p.cache, Clock: clock.System{}, Proxies: p.proxies, Keys: p.kept},
 		BaseURL:      p.baseURL,
 		InstallState: p.install.Phase,
 		Verifier:     verifier,
@@ -636,6 +641,7 @@ func (p *program) serve(ctx context.Context) error {
 		work.Go(func() { p.members().KeepNamedClients(background, p.clientsFile) })
 	case "keys":
 		work.Go(func() { p.upkeep(background, id) })
+		work.Go(func() { p.kept.Run(background) })
 		work.Go(func() {
 			p.signer.RunRotation(background, p.cache, id, func() int64 { return p.settings.Int("heimdall.token.signing_key_days") })
 		})
