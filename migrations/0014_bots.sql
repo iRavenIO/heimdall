@@ -25,6 +25,10 @@ CREATE TABLE heimdall_bot_key (
   UNIQUE (user_id, thumbprint)
 ) STRICT;
 
+-- What a run came from when that can be taken back: the key of a bot. With it the run ends.
+ALTER TABLE heimdall_run_grant ADD COLUMN source TEXT;
+CREATE INDEX heimdall_run_grant_user ON heimdall_run_grant (user_id) WHERE ended_at IS NULL;
+
 CREATE TABLE heimdall_bot_code (
   code_hash TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL,
   created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, key_id TEXT

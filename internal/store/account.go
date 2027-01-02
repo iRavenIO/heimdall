@@ -208,6 +208,8 @@ func (s Store) DeleteUser(ctx context.Context, user string, a Actor, revoke []st
 	stmts = append(stmts, rq.Stmt{SQL: `UPDATE heimdall_bot SET purpose = '', scopes = '[]', refused_at = NULL, refused_why = '' WHERE user_id = ?` + gone, Args: []any{user, user}})
 	// Their bots work on, and belong to the administrators.
 	stmts = append(stmts, rq.Stmt{SQL: `UPDATE heimdall_bot SET owner_id = NULL, left_at = ? WHERE owner_id = ?` + gone, Args: []any{at, user, user}})
+	stmts = append(stmts, absent(user, at, gone[len(" AND "):], user)...)
+	stmts = append(stmts, rq.Stmt{SQL: `DELETE FROM heimdall_leave WHERE user_id = ?` + gone, Args: []any{user, user}})
 	// First: the keys are revoked only if the row is then deleted.
 	stmts = append(revocations(user, revoke, at, `EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND `+notOwner+`)`,
 		append([]any{user}, mayArgs(a, user)...)...), stmts...)

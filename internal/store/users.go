@@ -186,6 +186,9 @@ func (s Store) ChangeUser(ctx context.Context, c Change, a Actor, now time.Time,
 	cond := `EXISTS (SELECT 1 FROM heimdall_user WHERE id = ? AND version = ? AND status <> 'deleted' AND ` + may + `)`
 	args := append([]any{c.User, c.Version}, mayArgs(a, c.User)...)
 	stmts := revocations(c.User, revoke, at, cond, args...)
+	if c.Status == domain.StatusSuspended {
+		stmts = append(stmts, absent(c.User, at, cond, args...)...)
+	}
 	if c.Groups != nil {
 		stmts = append(stmts, rq.Stmt{SQL: `DELETE FROM heimdall_group_member WHERE user_id = ? AND ` + cond,
 			Args: append([]any{c.User}, args...)})

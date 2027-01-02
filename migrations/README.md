@@ -19,6 +19,7 @@ The tables of Heimdall. The `.sql` files are built into the program by `settings
 | `0013_run_grants.sql` | the grants of runs: for whom a run calls, and until when |
 | `0014_bots.sql` | bots: the kind of a user, whose a bot is and what it may do, its public keys, and the codes with which a program registers one |
 | `0015_request_key.sql` | the `Idempotency-Key` of each request that makes something, for a day |
+| `0016_leaves.sql` | what a person allows a service or a bot to do for them while they are away |
 
 ## Use
 

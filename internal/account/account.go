@@ -4,6 +4,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -32,6 +33,7 @@ type Store interface {
 	LiveKeysOf(ctx context.Context, user string, now time.Time) ([]store.LiveKey, error)
 	LiveKey(ctx context.Context, hash string, now time.Time) (bool, error)
 	SignersOf(ctx context.Context, owner string) ([]store.Signer, error)
+	EndedRunsOf(ctx context.Context, user, source string, now time.Time) ([]store.RunGrant, error)
 }
 
 // Steps is what the steps need.
@@ -79,6 +81,16 @@ func (s Steps) WithdrawKeys(ctx context.Context, user string) error {
 		}
 	}
 	return nil
+}
+
+// WithdrawRuns takes the entries away of the runs of a user that the database has ended: those from one source, such as a leave or a
+// key of a bot, or all. It is safe to repeat.
+func (s Steps) WithdrawRuns(ctx context.Context, user, source string) error {
+	ended, err := s.Store.EndedRunsOf(ctx, user, source, s.Clock.Now())
+	for _, g := range ended {
+		err = errors.Join(err, publish.Run{Cache: s.Cache}.Remove(ctx, g.Service, g.Run))
+	}
+	return err
 }
 
 // Publish writes the record of a key that works, and takes it back if the key stopped working meanwhile.
@@ -182,6 +194,9 @@ func (s Steps) Delete(ctx context.Context, user string, actor queue.Actor,
 		return err
 	}
 	if err := s.WithdrawKeys(ctx, user); err != nil {
+		return err
+	}
+	if err := s.WithdrawRuns(ctx, user, ""); err != nil {
 		return err
 	}
 	if err := s.Records.Remove(ctx, user); err != nil {

@@ -45,6 +45,7 @@ var proofs = map[string]string{
 	"DELETE /heimdall/v1/users/{id}":                       takes,
 	"DELETE /heimdall/v1/users/{id}/sessions":              takes,
 	"DELETE /heimdall/v1/users/{id}/keys/{key}":            takes,
+	"DELETE /heimdall/v1/users/{id}/leaves/{leave}":        takes,
 	"POST /heimdall/v1/bots":                               proof,
 	"PATCH /heimdall/v1/bots/{id}":                         proof,
 	"DELETE /heimdall/v1/bots/{id}":                        takes,
@@ -83,6 +84,8 @@ var proofs = map[string]string{
 	"DELETE /heimdall/v1/me/identities/{id}":               ownWay,
 	"POST /heimdall/v1/me/keys":                            ownWay,
 	"DELETE /heimdall/v1/me/keys/{id}":                     takes,
+	"POST /heimdall/v1/me/leaves":                          ownWay,
+	"DELETE /heimdall/v1/me/leaves/{id}":                   takes,
 	"DELETE /heimdall/v1/me/sessions":                      takes,
 	"DELETE /heimdall/v1/me/sessions/{id}":                 takes,
 	"POST /heimdall/v1/me/passkeys/options":                ownWay,
@@ -157,7 +160,7 @@ func proofWorld(t *testing.T) routes {
 
 func at(pattern string) (method, path string) {
 	method, path, _ = strings.Cut(pattern, " ")
-	return method, strings.NewReplacer("{id}", ids.New("usr"), "{key}", ids.New("key")).Replace(path)
+	return method, strings.NewReplacer("{id}", ids.New("usr"), "{key}", ids.New("key"), "{leave}", ids.New("lev")).Replace(path)
 }
 
 func TestProofs(t *testing.T) {

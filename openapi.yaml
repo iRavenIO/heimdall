@@ -1186,6 +1186,11 @@ paths:
                   description: >-
                     From a service: the access token of the user, or the credential of the same run to renew it. A run is renewed by itself
                     for 24 hours after a token of the user was last shown. A run that starts a run sends none.
+                leave:
+                  type: string
+                  description: >-
+                    In place of subject_token, for a user who is away: the id of a leave that they made for this service, or for the bot that
+                    asks. name must be that of the leave, and digest too when the leave has one. The credential ends with the leave at the latest.
                 name: { type: string, description: "What the run executes. Heimdall passes it on and does not read it." }
                 digest: { type: string, description: "The digest of what the run executes, as sha256:<64 hex digits>." }
       responses:
@@ -2139,6 +2144,105 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /heimdall/v1/me/leaves:
+    get:
+      operationId: listLeaves
+      summary: What the caller allows services to do for them while they are away.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: All that hold, the newest first.
+          content:
+            application/json:
+              schema: { type: object, properties: { leaves: { type: array, items: { type: object, additionalProperties: false, required: [id, client, client_name, name, digest, scopes, created_at, until, last_used_at], properties: { id: { type: string }, client: { type: string }, client_name: { type: string }, name: { type: string }, digest: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, created_at: { type: string }, until: { type: string }, last_used_at: { type: [string, "null"] } } } }, next_cursor: { type: [string, "null"] } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createLeave
+      summary: Allow one service or one bot to make credentials for the caller while they are away. Needs a recent sign-in. A person has at most 50.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, description: "A repeat with the same key within 24 hours makes nothing twice and gets the same answer.", schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [client, name, scopes, until]
+              properties:
+                client: { type: string, description: "The key client of the service (kcl_...), or the id of a bot." }
+                name: { type: string, description: "What may run. The service names it again each time." }
+                digest: { type: string, description: "The digest of what may run, as sha256:<64 hex digits>. With it only that version may." }
+                scopes: { type: array, minItems: 1, maxItems: 20, description: "Scopes that the credential of a run may hold.", items: { type: string } }
+                until: { type: string, format: date-time, description: "At most one year ahead." }
+      responses:
+        "201":
+          description: The leave.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id, client, client_name, name, digest, scopes, created_at, until, last_used_at], properties: { id: { type: string }, client: { type: string }, client_name: { type: string }, name: { type: string }, digest: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, created_at: { type: string }, until: { type: string }, last_used_at: { type: [string, "null"] } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/me/leaves/{id}:
+    get:
+      operationId: getLeave
+      summary: One leave of the caller.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The leave.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id, client, client_name, name, digest, scopes, created_at, until, last_used_at], properties: { id: { type: string }, client: { type: string }, client_name: { type: string }, name: { type: string }, digest: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, created_at: { type: string }, until: { type: string }, last_used_at: { type: [string, "null"] } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: endLeave
+      summary: Take a leave back, and end every credential that came from it within 5 seconds. Safe to repeat.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /heimdall/v1/me/export:
     get:
       operationId: exportMe
@@ -2406,6 +2510,52 @@ paths:
           content:
             application/json:
               schema: { type: object, additionalProperties: false, required: [keys, next_cursor], properties: { keys: { type: array, items: { $ref: "#/components/schemas/Key" } }, next_cursor: { type: [string, "null"] } } }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/users/{id}/leaves:
+    get:
+      operationId: listUserLeaves
+      summary: What the user allows services to do for them while they are away.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: All that hold, the newest first.
+          content:
+            application/json:
+              schema: { type: object, properties: { leaves: { type: array, items: { type: object, additionalProperties: false, required: [id, client, client_name, name, digest, scopes, created_at, until, last_used_at], properties: { id: { type: string }, client: { type: string }, client_name: { type: string }, name: { type: string }, digest: { type: [string, "null"] }, scopes: { type: array, items: { type: string } }, created_at: { type: string }, until: { type: string }, last_used_at: { type: [string, "null"] } } } }, next_cursor: { type: [string, "null"] } } }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /heimdall/v1/users/{id}/leaves/{leave}:
+    delete:
+      operationId: endUserLeave
+      summary: Take a leave of the user back, and end every credential that came from it within 5 seconds. Nobody makes one for somebody else.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: leave, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Done.
         "400":
           $ref: "#/components/responses/Error"
         "401":

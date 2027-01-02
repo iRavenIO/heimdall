@@ -137,6 +137,8 @@ func TestUsers_WhoMay(t *testing.T) {
 		{"DELETE", usersPath + "/" + target.id + "/sessions", "", "heimdall.users.write"},
 		{"GET", usersPath + "/" + target.id + "/keys", "", "heimdall.users.read"},
 		{"DELETE", usersPath + "/" + target.id + "/keys/key_none", "", "heimdall.users.write"},
+		{"GET", usersPath + "/" + target.id + "/leaves", "", "heimdall.users.read"},
+		{"DELETE", usersPath + "/" + target.id + "/leaves/lev_none", "", "heimdall.users.write"},
 		{"POST", usersPath + "/" + target.id + "/totp/removal", "", "heimdall.users.write"},
 		{"DELETE", usersPath + "/" + target.id + "/totp/removal", "", "heimdall.users.write"},
 		{"GET", groupsPath, "", "heimdall.users.read"},

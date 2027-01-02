@@ -48,6 +48,7 @@ type Handlers struct {
 	// What the bots need to sign in.
 	Bots      Bots
 	BotTokens BotTokens
+	Leaves    Leaves
 
 	// What signing in needs.
 	Users    Users
@@ -133,6 +134,7 @@ func (h *Handlers) Register(rt *authz.Router) {
 	withOwnApp(rt, "POST /heimdall/v1/me/passkeys/options", h.passkeyCreation, own)
 	withOwnApp(rt, "POST /heimdall/v1/me/passkeys", h.addPasskey, own)
 	withOwnApp(rt, "DELETE /heimdall/v1/me/passkeys/{id}", h.removePasskey, own)
+	h.leaveRoutes(rt, own)
 	rt.Handle("GET /heimdall/v1/me/proof", h.showProof, own)
 	rt.Handle("POST /heimdall/v1/me/proof", h.prove, own)
 	rt.Handle("POST /heimdall/v1/me/totp", h.newTOTP, own)

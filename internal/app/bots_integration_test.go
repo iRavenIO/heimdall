@@ -324,7 +324,7 @@ func TestBots_EndsWithinFiveSeconds(t *testing.T) {
 	good(child)
 	require.Equal(t, 204, w.call("DELETE", botsPath+"/"+r.id+"/keys/"+key, w.token, "").status)
 	require.Equal(t, 204, w.call("DELETE", botsPath+"/"+r.id+"/keys/"+key, w.token, "").status)
-	w.dead(before)
+	w.dead(before, child)
 	good(next.in())
 	good(after)
 	status, _ = w.shows(r.says(w.base+"/heimdall/token", nil))
@@ -351,6 +351,13 @@ func TestBots_ARunOfItsOwn(t *testing.T) {
 	caller, status := check(w.verifier, w.made(got))
 	require.Equal(t, 200, status)
 	require.Equal(t, []any{r.id, "slr_bot", "huginn.call"}, []any{caller.User, caller.Run.ID, strings.Join(caller.Scopes, " ")}, "no more than the bot holds")
+	// A right that the bot loses is not renewed, and ends the run.
+	token := w.made(got)
+	require.Equal(t, 200, w.change(w.token, r.id, `"scopes":["muninn.user"]`).status)
+	w.dead(token)
+	w.refused(w.ask(w.service, token, "slr_bot", 30, "huginn.call"), 401, "invalid_grant")
+	_, status = check(w.verifier, w.made(w.ask(w.service, r.in(), "slr_bot2", 30, "huginn.call", "muninn.user")))
+	require.Equal(t, 200, status)
 }
 
 func TestBots_RegistersWithACode(t *testing.T) {

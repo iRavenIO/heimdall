@@ -204,7 +204,7 @@ func newWorld(t *testing.T) *world {
 	w.runs = &runs.Handlers{Ledger: told, Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
 		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
 	w.runs.Register(a)
-	w.auth.Bots, w.auth.BotTokens = w.store, w.runs
+	w.auth.Bots, w.auth.BotTokens, w.auth.Leaves, w.runs.Queue = w.store, w.runs, w.store, w.queue
 	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: w.auth.Hasher, Store: w.store, Sessions: w.sessions, Mail: mail, Queue: w.queue, Settings: w.set, Clock: clk,
 		BaseURL: w.base, Sealer: memstore.Sealer{}, SSO: w.sso,

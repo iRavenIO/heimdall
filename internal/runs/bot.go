@@ -11,7 +11,6 @@ import (
 
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/ledger"
-	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
 	"github.com/iRavenIO/odin/pkg/credential"
@@ -23,56 +22,68 @@ import (
 const botLife = 15 * time.Minute
 
 // ForBot gives a bot the credential of a run that is the bot itself: its service is the client id of the bot, and its run stands
-// for the key with which it signed in. So to end that run is to end every credential that came from the key.
+// for the key with which it signed in.
 func (h *Handlers) ForBot(ctx context.Context, b store.Bot, key string, scopes []string) (string, time.Duration, error) {
 	ctx, cancel := sess.Finish(ctx)
 	defer cancel()
-	now, run := h.Clock.Now(), b.Run(key)
-	want := store.RunGrant{ID: ids.New(domain.PrefixRunGrant), Service: b.Client, Run: run, User: b.User, Shown: now, Expires: now.Add(botLife)}
-	var g store.RunGrant
-	err := h.Ledger.Given(ctx, ledger.Credential{Run: run, Service: b.Client, User: b.User, Scopes: scopes, Ends: want.Expires}, func() (err error) {
-		g, err = h.keep(ctx, want, now)
+	now := h.Clock.Now()
+	g := store.RunGrant{ID: ids.New(domain.PrefixRunGrant), Service: b.Client, Run: b.Run(key), User: b.User, Source: key, Shown: now, Expires: now.Add(botLife)}
+	err := h.Ledger.Given(ctx, ledger.Credential{Run: g.Run, Service: g.Service, User: g.User, Scopes: scopes, Ends: g.Expires}, func() (err error) {
+		g, err = h.keep(ctx, g, now)
 		return err
 	})
+	if err == nil {
+		err = h.stands(ctx, g, scopes, now)
+	}
 	if err != nil {
 		return "", 0, err
-	}
-	// The key may be taken back, or a right, between the reading of the bot and the grant. Then whoever did it found no grant to end.
-	again, found, err := h.Store.Bot(ctx, b.User)
-	if err != nil {
-		return "", 0, err
-	}
-	if _, has := again.Key(key); !found || !has || again.Status != domain.StatusActive || again.Version != b.Version {
-		return "", 0, errors.Join(EndBot(ctx, h.Store, h.Records, b, now, key), errs.New("version_conflict"))
 	}
 	token, err := h.Signer.Sign(jwt.MapClaims{
-		"iss": strings.TrimRight(h.BaseURL, "/") + "/heimdall", "sub": b.User, "tid": h.Tenant, "aud": []string{"odin"},
-		"iat": now.Unix(), "exp": want.Expires.Unix(), "scope": strings.Join(scopes, " "),
-		"run": credential.RunClaim{ID: run, Service: b.Client, Grant: g.ID},
+		"iss": strings.TrimRight(h.BaseURL, "/") + "/heimdall", "sub": g.User, "tid": h.Tenant, "aud": []string{"odin"},
+		"iat": now.Unix(), "exp": now.Add(botLife).Unix(), "scope": strings.Join(scopes, " "),
+		"run": credential.RunClaim{ID: g.Run, Service: g.Service, Grant: g.ID},
 	})
 	return token, botLife, err
 }
 
-// EndBot ends the credentials that came from these keys of a bot, and those of the runs that they started. It is safe to repeat.
-func EndBot(ctx context.Context, s ledger.Store, records publish.Run, b store.Bot, now time.Time, keys ...string) error {
-	var failed error
-	for _, key := range keys {
-		ended, err := s.EndRun(ctx, b.Client, b.Run(key), "", now)
-		failed = errors.Join(failed, err)
-		for _, g := range ended {
-			failed = errors.Join(failed, records.Remove(ctx, g.Service, g.Run))
+// stands ends a run again when what it came from was taken away between the reading of it and the grant: the leave, or the key or a
+// right of the bot. Whoever took that away found no grant to end.
+func (h *Handlers) stands(ctx context.Context, g store.RunGrant, scopes []string, now time.Time) error {
+	if ids.Valid(g.Source, domain.PrefixLeave) {
+		l, found, err := h.Store.Leave(ctx, g.Source)
+		found = found && l.Holds(now)
+		// A bot asked with its own credential, which must be there still.
+		if c := credential.From(ctx); err == nil && found && c.Kind == credential.Run {
+			_, found, err = h.Store.RunGrant(ctx, c.Run.Service, c.Run.ID)
 		}
+		if err != nil || found {
+			return err
+		}
+		return errors.Join(h.endRun(ctx, g.Service, g.Run, "", now), errs.New("invalid_grant"))
 	}
-	return failed
+	b, found, err := h.Store.Bot(ctx, g.User)
+	if err != nil {
+		return err
+	}
+	_, has := b.Key(g.Source)
+	if found && has && b.Status == domain.StatusActive && !slices.ContainsFunc(scopes, func(s string) bool { return !domain.Covers(b.Scopes, s) }) {
+		return nil
+	}
+	return errors.Join(h.endRun(ctx, g.Service, g.Run, "", now), errs.New("version_conflict"))
 }
 
-// ofBot tells whether a credential is one that a bot got by signing in.
-func (h *Handlers) ofBot(ctx context.Context, c credential.Caller) (bool, error) {
+// ofBot gives the bot of whom a credential is, and the key with which it signed in when the credential is the bot's own.
+func (h *Handlers) ofBot(ctx context.Context, c credential.Caller) (b store.Bot, key string, found bool, err error) {
 	if c.Kind != credential.Run || c.Run.Parent != "" {
-		return false, nil
+		return b, "", false, nil
 	}
-	b, found, err := h.Store.Bot(ctx, c.User)
-	return err == nil && found && b.Client == c.Run.Service, err
+	if b, found, err = h.Store.Bot(ctx, c.User); err != nil || !found {
+		return b, "", false, err
+	}
+	if b.Client == c.Run.Service {
+		key, _, _ = strings.Cut(c.Run.ID, "-")
+	}
+	return b, key, true, nil
 }
 
 // within leaves of the scopes those that the others cover.

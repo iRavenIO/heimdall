@@ -28,6 +28,9 @@ const (
 	SignInChanged     = "signin_setting.changed"
 	CredentialGiven   = "credential.given"
 	CredentialEnded   = "credential.ended"
+	LeaveGiven        = "leave.given"
+	LeaveUsed         = "leave.used"
+	LeaveEnded        = "leave.ended"
 	SigningKeyCreated = "signing_key.created"
 	SigningKeyEnded   = "signing_key.ended"
 )
@@ -130,13 +133,14 @@ func (l Ledger) Ended(ctx context.Context, user string, sessions []string) {
 // Credential is what a run gets to act for a user.
 type Credential struct {
 	Run, Service, User, Parent string
+	Leave                      string // the standing leave that it came from
 	Scopes                     []string
 	Ends                       time.Time
 }
 
 // Given gives a run its credential between two records.
 func (l Ledger) Given(ctx context.Context, c Credential, give func() error) error {
-	_, err := l.around(ctx, send.Event{Action: CredentialGiven, Actor: l.by(ctx), Targets: to("run", c.Run, "user", c.User),
+	_, err := l.around(ctx, send.Event{Action: CredentialGiven, Actor: l.by(ctx), Targets: to("run", c.Run, "user", c.User, "leave", c.Leave),
 		Attrs: attrs(text("service", c.Service), text("parent", c.Parent), names("scopes", c.Scopes), when("ends_at", c.Ends))},
 		func(*send.Event) (bool, error) { return true, give() })
 	return err
