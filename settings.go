@@ -6,6 +6,7 @@ import (
 
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/odin/pkg/settings"
+	"github.com/iRavenIO/vor/tell"
 )
 
 // Migrations is here because an embedded folder must lie below the file that embeds it. The text {tenant} in
@@ -35,6 +36,8 @@ func Settings() *settings.Set {
 		number("heimdall.token.signing_key_days", 90, 7, 365),
 		// How many runs that were started by one run may live at once.
 		number("heimdall.run.max_children", 100, 0, 1000),
+		// How many records may wait for the ledger before an act that needs one is refused.
+		number("heimdall.ledger.waiting", tell.Most, 1000, 1_000_000),
 		number("heimdall.session.max_days", 30, 1, 365),
 		// The upper limit is also the value of max_days, which a declaration cannot say.
 		number("heimdall.session.idle_days", 14, 1, 365),

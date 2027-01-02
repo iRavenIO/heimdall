@@ -397,7 +397,7 @@ func (h *Handlers) byPassword(r *http.Request, u domain.User, token, password st
 		if err := try.Failed(ctx); err != nil {
 			return err
 		}
-		h.publish(ctx, "odin.heimdall.signin.failed", u.ID, map[string]any{"reason": "wrong_password", "user": u.ID})
+		h.signInFailed(ctx, u.ID, map[string]any{"reason": "wrong_password", "user": u.ID})
 		return errs.New("invalid_credentials")
 	}
 	return try.Succeeded(ctx)

@@ -13,6 +13,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
@@ -35,7 +36,8 @@ const (
 
 // Handlers holds what the routes and the upkeep need.
 type Handlers struct {
-	Store   store.Store
+	Store   ledger.Store
+	Ledger  ledger.Ledger
 	Records publish.Run
 	Signer  interface {
 		Sign(jwt.MapClaims) (string, error)
@@ -119,7 +121,12 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if !found || account.Status != domain.StatusActive {
 		return errs.New("forbidden")
 	}
-	if g, err = h.keep(ctx, g, now); err != nil {
+	given := ledger.Credential{Run: g.Run, Service: g.Service, User: g.User, Parent: claim.Parent, Scopes: in.Scopes, Ends: g.Expires}
+	err = h.Ledger.Given(ctx, given, func() error {
+		g, err = h.keep(ctx, g, now)
+		return err
+	})
+	if err != nil {
 		return err
 	}
 	claim.Service, claim.Grant = g.Service, g.ID

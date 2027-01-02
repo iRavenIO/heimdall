@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/memstore"
 	"github.com/iRavenIO/heimdall/internal/sess"
 	"github.com/iRavenIO/heimdall/internal/store"
@@ -90,7 +91,7 @@ func TestRoleWrite_CallerGone(t *testing.T) {
 			small, err := rq.Open(node.URL)
 			require.NoError(t, err)
 
-			h := &Handlers{Store: store.Store{DB: small}, Sessions: sessions, Queue: bus, Clock: clk, Settings: noSettings{}}
+			h := &Handlers{Store: ledger.Store{Store: store.Store{DB: small}}, Sessions: sessions, Queue: bus, Clock: clk, Settings: noSettings{}}
 			require.NoError(t, run(h, ctx))
 			require.NotEmpty(t, between, "nothing was written")
 			_, found, err := sessions.Session(context.Background(), between)
@@ -146,7 +147,7 @@ func TestRoleWrite_ToldWhenItCannotBeRead(t *testing.T) {
 	defer node.Close()
 	small, err := rq.Open(node.URL)
 	require.NoError(t, err)
-	h := &Handlers{Store: store.Store{DB: small}, Queue: bus, Clock: clk,
+	h := &Handlers{Store: ledger.Store{Store: store.Store{DB: small}}, Queue: bus, Clock: clk,
 		Sessions: &sess.Manager{Cache: cache, Users: db, Signer: noSigner{}, Queue: bus, Clock: clk, Settings: noSettings{}}}
 	require.Error(t, h.change(context.Background(), actor, user, domain.RoleReader))
 	sent := bus.Sent("odin.heimdall.member.role_changed")

@@ -26,6 +26,8 @@ import (
 	"github.com/iRavenIO/heimdall/internal/auth"
 	"github.com/iRavenIO/heimdall/internal/domain"
 	"github.com/iRavenIO/heimdall/internal/keys"
+	"github.com/iRavenIO/heimdall/internal/ledger"
+	"github.com/iRavenIO/heimdall/internal/ledger/ledgertest"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/members"
 	"github.com/iRavenIO/heimdall/internal/memstore"
@@ -119,7 +121,8 @@ type world struct {
 	clk      *testkit.FakeClock
 	cache    *testkit.FakeCache
 	queue    *testkit.FakeQueue
-	store    store.Store
+	store    ledger.Store
+	book     *ledgertest.Book
 	sessions *sess.Manager
 	set      *values
 	auth     *auth.Handlers
@@ -147,7 +150,10 @@ func newWorld(t *testing.T) *world {
 	s.mustMigrate(t)
 	clk := testkit.Clock(time.Now().UTC().Truncate(time.Millisecond))
 	w := &world{setup: s, t: t, clk: clk, cache: testkit.Cache(clk), queue: testkit.Queue(s.stack.Tenant, clk),
-		store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk}, set: &values{}, logs: &safeBuffer{}}
+		book: &ledgertest.Book{}, set: &values{}, logs: &safeBuffer{}}
+	told := ledger.Ledger{Teller: w.book, Installation: s.stack.Tenant}
+	w.store = ledger.Store{Store: store.Store{DB: s.db, Tenant: s.stack.Tenant, Clock: clk}, Ledger: told}
+	t.Cleanup(w.sound)
 	w.set.mail.Store("mail.test.invalid")
 	logx.Setup(w.logs, logx.Word("test"), true)
 	t.Cleanup(func() { logx.Setup(io.Discard, logx.Word("test"), false) })
@@ -162,7 +168,7 @@ func newWorld(t *testing.T) *world {
 	w.base = server.URL
 	w.spy = &spy{Client: w.cache, queue: w.queue, keys: map[string]bool{}}
 	w.sessions = &sess.Manager{Cache: w.spy, Users: w.store, Signer: signer, Queue: w.queue, Clock: clk,
-		Settings: w.set, BaseURL: w.base, Tenant: s.stack.Tenant}
+		Settings: w.set, BaseURL: w.base, Tenant: s.stack.Tenant, Ledger: told}
 	reader := install.NewReader(w.cache, clk)
 	mail := mailreq.Sender{Queue: w.queue, Sealer: memstore.Sealer{}, Clock: clk}
 	router := func() *authz.Router {
@@ -175,7 +181,7 @@ func newWorld(t *testing.T) *world {
 	}
 	effective := auth.Effective(heimdall.Settings(), w.base)
 	w.sso = sso.New(clk, w.allowPrivate.Load)
-	w.auth = &auth.Handlers{Keys: signer, Sessions: w.sessions, Clients: w.store, Users: w.store,
+	w.auth = &auth.Handlers{Ledger: told, Keys: signer, Sessions: w.sessions, Clients: w.store, Users: w.store,
 		Txns:   &txn.Manager{Cache: w.cache, Facts: w.store, Settings: effective, Clock: clk},
 		Limits: throttle.Limiter{Cache: w.cache}, Mail: mail, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},
 		Hasher: domain.NewHasher(domain.Params{Memory: 64, Time: 1, Lanes: 1, SaltLen: 16, KeyLen: 32}, 4), Settings: effective,
@@ -189,7 +195,7 @@ func newWorld(t *testing.T) *world {
 		Settings: w.set, Sealer: memstore.Sealer{}, Clock: clk, Sessions: w.sessions}
 	w.signers.Register(k)
 	w.auth.Register(a)
-	w.runs = &runs.Handlers{Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
+	w.runs = &runs.Handlers{Ledger: told, Store: w.store, Records: publish.Run{Cache: w.cache}, Signer: signer, Settings: w.set, Clock: clk, BaseURL: w.base,
 		Tenant: s.stack.Tenant, Verifier: credential.NewVerifier(credential.Config{BaseURL: w.base, Tenant: s.stack.Tenant}, w.cache, clk)}
 	w.runs.Register(a)
 	w.members = &members.Handlers{Cache: w.spy, Links: txn.Links{Cache: w.spy}, Records: publish.Mail{Cache: w.spy, Sealer: memstore.Sealer{}},

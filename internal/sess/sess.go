@@ -19,6 +19,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/odin/pkg/cache"
 	"github.com/iRavenIO/odin/pkg/clock"
@@ -76,6 +77,8 @@ type Manager struct {
 	Settings Settings
 	BaseURL  string
 	Tenant   string
+	// Ledger is told of each session before it begins and after it ended.
+	Ledger ledger.Ledger
 	// Admit says whether the user may have tokens of the client, asked at every grant; nil admits all.
 	Admit func(ctx context.Context, user, client string) (bool, error)
 	// Client says what another application may have now, asked at every grant; nil leaves a session its scopes.
@@ -290,6 +293,11 @@ func (m *Manager) passMark(ctx context.Context, user string) error {
 
 // keep writes a new session for life and announces it.
 func (m *Manager) keep(ctx context.Context, id string, s session, life time.Duration) error {
+	return m.Ledger.SignedIn(ctx, ledger.Session{ID: id, User: s.User, Client: s.Client, Methods: s.AMR},
+		func() error { return m.write(ctx, id, s, life) })
+}
+
+func (m *Manager) write(ctx context.Context, id string, s session, life time.Duration) error {
 	if err := m.set(ctx, key("ses", id), s, life); err != nil {
 		return err
 	}
@@ -898,6 +906,7 @@ func (m *Manager) RefuseTokens(ctx context.Context, user string) error {
 
 func (m *Manager) revoked(ctx context.Context, user string, sessions []string) {
 	m.publish(ctx, "odin.heimdall.session.revoked", queue.Actor{}, map[string]any{"user": user, "sessions": sessions})
+	m.Ledger.Ended(ctx, user, sessions)
 }
 
 // publish does not fail its caller: what it announces has already happened.

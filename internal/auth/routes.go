@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/iRavenIO/heimdall/internal/domain"
+	"github.com/iRavenIO/heimdall/internal/ledger"
 	"github.com/iRavenIO/heimdall/internal/mailreq"
 	"github.com/iRavenIO/heimdall/internal/publish"
 	"github.com/iRavenIO/heimdall/internal/sess"
@@ -41,6 +42,7 @@ type Handlers struct {
 	Outside Outside
 	// Accounts is what a user's own account needs.
 	Accounts Accounts
+	Ledger   ledger.Ledger
 	SSO      *sso.Flow
 
 	// What signing in needs.
